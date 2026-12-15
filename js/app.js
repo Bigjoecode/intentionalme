@@ -47,7 +47,7 @@ const PAGES = { home: 'Home', today: 'Today', tasks: 'To-do list', week: 'This w
 
 /* ---------- state ---------- */
 // Sample data has its own key, so exploring can never overwrite a real planner.
-const KEY = { own: 'intentionalme.planner', sample: 'intentionalme.sample', mode: 'intentionalme.mode', damaged: 'intentionalme.planner.damaged', link: 'intentionalme.link' };
+const KEY = { own: 'intentionalme.planner', sample: 'intentionalme.sample', mode: 'intentionalme.mode', damaged: 'intentionalme.planner.damaged', link: 'intentionalme.link', draft: 'intentionalme.setup' };
 
 function guessCurrency() {
   const z = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
@@ -779,7 +779,14 @@ const ACT = {
       },
     });
   },
-  'set-next'() { grab(); if (step < 5) { step++; drawSetup(true); } else finishSetup(); },
+  'set-next'() {
+    grab();
+    if (step < 5) { step++; return drawSetup(true); }
+    const signIn = Sync.me.ready && !Sync.me.user;
+    if (!finishSetup() || !signIn) return; // the planner is stored here before leaving for Google
+    if (navigator.onLine) Sync.signIn(); else toast('You’re offline. Your planner is saved on this device, and you can sign in later.');
+  },
+  'set-skip'() { grab(); finishSetup(); },
   'set-back'() { grab(); step--; drawSetup(true); },
   'set-chip'(d) { const l = draft[d.k]; draft[d.k] = l.includes(d.v) ? l.filter(x => x !== d.v) : [...l, d.v]; drawSetup(); document.querySelector(`#setup [data-v="${CSS.escape(d.v)}"]`)?.focus(); },
   'set-own'(d) { const v = $('#own').value.trim(); if (v && !draft[d.k].includes(v)) draft[d.k].push(v); drawSetup(); $('#own').focus(); },
@@ -817,13 +824,33 @@ function download(name, type, text) {
 
 /* ---------- setup wizard ---------- */
 let draft = null, step = 0;
+// Answers are kept on the device as they are given, so leaving halfway loses nothing.
+function keepDraft() {
+  const { name, word, vision, areas, habits, goalText, theme, currency, verse } = draft;
+  try { localStorage.setItem(KEY.draft, JSON.stringify({ step, name, word, vision, areas, habits, goalText, theme, currency, verse })); } catch { /* no room: setup still works */ }
+}
+function resumeDraft() {
+  let r;
+  try { r = JSON.parse(localStorage.getItem(KEY.draft)); } catch { return; }
+  if (!r || typeof r !== 'object') return;
+  const texts = x => Array.isArray(x) && x.every(v => typeof v === 'string');
+  for (const k of ['name', 'word', 'vision']) if (typeof r[k] === 'string') draft[k] = r[k];
+  for (const k of ['areas', 'habits']) if (texts(r[k])) draft[k] = r[k];
+  if (texts(r.goalText) && r.goalText.length === 3) draft.goalText = r.goalText;
+  if (Object.hasOwn(THEMES, r.theme)) draft.theme = r.theme;
+  if (/^[A-Z]{3}$/.test(r.currency)) draft.currency = r.currency;
+  if (typeof r.verse === 'boolean') draft.verse = r.verse;
+  if (Number.isInteger(r.step) && r.step > 0 && r.step < 6) step = r.step;
+}
 function startSetup() {
   draft = { ...blank(), areas: ['Faith', 'Family', 'Health', 'Money'], habits: ['Prayer and Bible time', 'Exercise', 'Plan tomorrow'], goalText: ['', '', ''] };
   step = 0;
+  resumeDraft();
   hideToast();
   $('#app').inert = true;
   $('#setup').hidden = false;
   drawSetup(true);
+  if (step) toast('Welcome back. Your answers are still here.');
 }
 function endSetup() { draft = null; $('#setup').hidden = true; $('#app').inert = false; }
 function grab() {
@@ -844,23 +871,27 @@ function drawSetup(move) {
     () => ['Make it feel like you.', 'Pick your colours and a couple of last details.', `${themes(draft.theme)}<label class="field"><span>Daily Bible verse on my home page</span><select data-d="verse">${opts([['1', 'Yes, please'], ['', 'No, thank you']], draft.verse ? '1' : '')}</select></label><label class="field"><span>My currency</span><select data-d="currency">${currencyOpts(draft.currency)}</select></label>`],
   ][step]();
   paint(draft.theme);
+  keepDraft();
+  const offer = Sync.me.ready && !Sync.me.user, last = offer && step === 5;
   $('#setup').innerHTML = `<form class="setup" data-form="setup"><div class="steps" role="img" aria-label="Step ${step + 1} of 6">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div>
     ${step ? '' : '<img class="emblem" src="icons/emblem.webp" alt="" width="190" height="190">'}<h1>${t}</h1><p class="lead">${s}</p>${body}
-    <div class="between">${step ? btn('set-back', 'Back') : btn('sample', 'Just look around first')}<button class="btn main">${['Let’s begin', 'Next', 'Next', 'Next', 'Next', 'Open my planner'][step]}</button></div>${!step && Sync.me.ready && !Sync.me.user ? `<p class="sm" style="margin-top:26px">Already have a planner? ${link('signin', 'Sign in with Google')}</p>` : ''}</form>`;
-  if (move) { $('#setup').scrollTop = 0; $('#setup').querySelector('input,textarea')?.focus(); }
+    <div class="between">${step ? btn('set-back', 'Back') : btn('sample', 'Just look around first')}<button class="btn main">${['Let’s begin', 'Next', 'Next', 'Next', 'Next', last ? 'Save my planner with Google' : 'Open my planner'][step]}</button></div>${last ? `<p class="sm" style="margin-top:26px">Signing in keeps your planner safe if you lose this device or clear your browser. ${link('set-skip', 'Not now')}</p>` : ''}${!step && offer ? `<p class="sm" style="margin-top:26px">Already have a planner? ${link('signin', 'Sign in with Google')}</p>` : ''}</form>`;
+  if (move) { hideToast(); $('#setup').scrollTop = 0; $('#setup').querySelector('input,textarea')?.focus(); }
 }
 function finishSetup() {
   const { goalText, ...s } = draft, old = [mode, S];
   s.habits = s.habits.map(name => ({ id: uid(), name }));
   s.goals = goalText.filter(Boolean).map(title => ({ id: uid(), title, area: '', by: `${s.year}-12-31`, target: 0, unit: '', now: 0, why: '', steps: [] }));
   mode = 'own'; S = s;
-  if (!save()) { [mode, S] = old; return; }
+  if (!save()) { [mode, S] = old; return false; }
   localStorage.setItem(KEY.mode, 'own');
   localStorage.removeItem(KEY.sample);
+  localStorage.removeItem(KEY.draft);
   endSetup();
   location.hash = 'home';
   render();
   window.scrollTo(0, 0);
+  return true;
 }
 
 /* ---------- events ---------- */
@@ -888,6 +919,7 @@ document.addEventListener('submit', e => {
 // Text fields store as you type and don't redraw, so the cursor and the next click are never lost.
 document.addEventListener('input', e => {
   const el = e.target, d = el.dataset;
+  if (draft && el.closest('#setup')) { grab(); return keepDraft(); }
   if (d.filter) { filter[d.filter] = el.value; return drawTasks(); }
   if (d.top) { const t = S.top3[d.top] = top3(d.top); t[d.i].text = el.value.replace(/\n/g, ' '); if (el.tagName === 'TEXTAREA') fit(el); return save(); }
   if (d.day) { (S.days[today()] ||= {})[d.day] = el.value; return save(); }
@@ -911,6 +943,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && dr
 (() => {
   const own = read(KEY.own), stored = localStorage.getItem(KEY.own);
   if (!own && stored) try { localStorage.setItem(KEY.damaged, stored); } catch { /* no room for a copy */ }
+  if (own) localStorage.removeItem(KEY.draft);
   const back = new URLSearchParams(location.search).get('signin');
   if (back) history.replaceState(null, '', location.pathname + location.hash);
   const greet = () => {
@@ -925,7 +958,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && dr
     $('#setup').hidden = false; $('#app').inert = true;
     Sync.start().then(() => {
       const saved = read(KEY.own);
-      if (saved) { endSetup(); mode = 'own'; S = saved; localStorage.setItem(KEY.mode, 'own'); render(); } else startSetup();
+      if (saved) { localStorage.removeItem(KEY.draft); endSetup(); mode = 'own'; S = saved; localStorage.setItem(KEY.mode, 'own'); render(); } else startSetup();
       greet();
     });
   }
