@@ -33,6 +33,7 @@ const ICON = {
   roadmap: 'M5 21V4h14l-3 4.500 3 4.500H5',
   reviews: 'M4 20l1-5L16 4l4 4L9 19z',
   ideas: 'M9 18h6M10 21h4M8.500 15a6.500 6.500 0 1 1 7 0v3h-7z',
+  book: 'M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12h5',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   plus: 'M12 5v14M5 12h14',
   check: 'M5 12.500l4.500 4.500L19 7.500',
@@ -42,11 +43,11 @@ const ICON = {
   more: 'M4 7h16M4 12h16M4 17h16',
 };
 const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
-const PAGES = { home: 'Home', today: 'Today', tasks: 'To-do list', week: 'This week', goals: 'Goals', habits: 'Habits', money: 'Money', vision: 'Vision board', roadmap: 'Year roadmap', reviews: 'Reviews', ideas: 'Idea parking lot', settings: 'My settings' };
+const PAGES = { home: 'Home', today: 'Today', tasks: 'To-do list', week: 'This week', goals: 'Goals', habits: 'Habits', money: 'Money', vision: 'Vision board', roadmap: 'Year roadmap', reviews: 'Reviews', ideas: 'Idea parking lot', book: 'Book a session', settings: 'My settings' };
 
 /* ---------- state ---------- */
 // Sample data has its own key, so exploring can never overwrite a real planner.
-const KEY = { own: 'intentionalme.planner', sample: 'intentionalme.sample', mode: 'intentionalme.mode', damaged: 'intentionalme.planner.damaged' };
+const KEY = { own: 'intentionalme.planner', sample: 'intentionalme.sample', mode: 'intentionalme.mode', damaged: 'intentionalme.planner.damaged', link: 'intentionalme.link' };
 
 function guessCurrency() {
   const z = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
@@ -155,12 +156,19 @@ function clean(raw) {
 function read(k) { try { const r = localStorage.getItem(k); return r ? clean(JSON.parse(r)) : null; } catch { return null; } }
 
 let mode = 'own', S;
-function save() {
+let stale = false; // another tab saved while a form was open here
+function store() {
   try { localStorage.setItem(KEY[mode], JSON.stringify(S)); return true; }
   catch { toast('This device is out of space, so that was not saved. Try removing a picture.'); return false; }
 }
+function save() {
+  if (!store()) return false;
+  if (mode === 'own') Sync.changed();
+  return true;
+}
 // Change the state, store it and redraw. If storing fails, the change is rolled back.
 function commit(fn, undoText) {
+  if (stale) { S = read(KEY[mode]) || S; stale = false; }
   const before = JSON.stringify(S);
   hideToast();
   fn();
@@ -170,9 +178,9 @@ function commit(fn, undoText) {
   return true;
 }
 let toastTimer;
-function toast(msg, undo) {
+function toast(msg, undo, label = 'Undo') {
   const t = $('#toast');
-  t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button type="button">Undo</button>' : ''}`;
+  t.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button type="button">${label}</button>` : ''}`;
   t.classList.add('on');
   if (undo) t.lastChild.onclick = () => { hideToast(); undo(); };
   clearTimeout(toastTimer);
@@ -414,11 +422,19 @@ const VIEW = {
     <div class="grid"><div class="list" style="align-content:start">${S.ideas.map(x => `<button type="button" class="item" data-act="idea" data-id="${esc(x.id)}"><span class="grow"><span class="b">${esc(x.title)}</span><span class="meta"><span class="pill">${{ doing: 'Doing it', no: 'Not doing it' }[x.status] || 'Parked'}</span><span>${fdate(x.date)}</span></span>${x.away ? `<span class="meta">Would pull me from: ${esc(x.away)}</span>` : ''}</span></button>`).join('') || '<p class="empty">Nothing parked yet.</p>'}</div>
     <article class="card blush"><h2>Before you say yes</h2><ol><li>Does this serve a goal I set for ${S.year}?</li><li>What would I stop doing to make room?</li><li>What proof do I have that it could work?</li><li>What happens if I wait three months?</li></ol></article></div>`;
   },
+  book() {
+    const c = esc(BOOKING.coach);
+    return `${head('Book a session', `Some things move faster with someone beside you. Choose a time to talk with ${c}.`)}
+    <div class="grid"><article class="card blush"><h2>Time with ${c}</h2><p>Pick a day and time that suit you. Booking opens in a new tab.</p>
+      <a class="btn main" href="${esc(BOOKING.url)}" target="_blank" rel="noopener noreferrer">${ic('week')}See available times</a>
+      <p class="sm mute">Your planner stays private. Nothing in it is sent with your booking.</p></article>
+    <article class="card"><h2>Before you talk</h2><ol><li>What do I most want to be different?</li><li>Which of my ${S.year} goals feels stuck, and why?</li><li>What have I already tried?</li><li>What would make this session worth it?</li></ol><a class="link" href="#goals">Look over my goals</a></article></div>`;
+  },
   settings() {
     const list = (k, title, ph) => `<article class="card"><h2>${title}</h2><div>${S[k].map((x, i) => `<div class="edit"><span class="grow">${esc(x.name ?? x)}</span><button type="button" class="x" data-act="list-x" data-k="${k}" data-i="${i}" aria-label="Remove ${esc(x.name ?? x)}">×</button></div>`).join('')}</div>
       <form class="quick" data-form="list" data-k="${k}"><input name="v" maxlength="60" required placeholder="${ph}" aria-label="${ph}"><button class="btn" aria-label="Add">${ic('plus')}</button></form></article>`;
     const field = (l, el) => `<label class="field"><span>${l}</span>${el}</label>`, y = new Date().getFullYear();
-    return `${head('My settings', 'Shape it around your life. You can change anything, any time.')}<div class="grid">
+    return `${head('My settings', 'Shape it around your life. You can change anything, any time.')}<div class="grid">${accountCard()}
     <article class="card"><h2>About me</h2>
       ${field('My first name', `<input data-set="name" maxlength="40" value="${esc(S.name)}">`)}
       ${field('My word for the year', `<input data-set="word" maxlength="40" value="${esc(S.word)}">`)}
@@ -430,18 +446,34 @@ const VIEW = {
       <p class="sm mute">Your photo is made smaller and never leaves this device.</p><h2 style="margin-top:28px">My colours</h2>${themes(S.theme)}</article>
     ${list('areas', 'Life areas', 'Add a life area')}${list('habits', 'Daily habits', 'Add a habit')}
     <article class="card"><h2>Daily rhythm</h2><div class="list">${S.rhythm.map((x, i) => `<div class="edit"><input type="time" data-rhythm="time" data-i="${i}" value="${esc(x.time)}" aria-label="Time"><input data-rhythm="text" data-i="${i}" maxlength="80" value="${esc(x.text)}" aria-label="What happens at ${esc(x.time)}"><button type="button" class="x" data-act="list-x" data-k="rhythm" data-i="${i}" aria-label="Remove ${esc(x.text)}">×</button></div>`).join('')}</div>${btn('rhythm-add', 'Add a block', 'plus')}</article>
-    <article class="card blush"><h2>Back up and restore</h2><p class="sm">Your planner is stored only in this browser, on this device. Clearing your browser or losing your phone would erase it. Save a backup each week and keep it somewhere safe, like your email or cloud drive.</p>
+    <article class="card blush"><h2>Back up and restore</h2><p class="sm">${linked() ? 'Your planner is saved to your account automatically. You can also download your own copy whenever you like.' : 'Your planner is stored only in this browser, on this device. Clearing your browser or losing your phone would erase it. Save a backup each week and keep it somewhere safe, like your email or cloud drive.'}</p>
       <p class="sm b">Last backup: ${S.lastBackup ? fdate(S.lastBackup, LONG) : 'never'}</p><div class="row">${btn('backup', 'Download my backup', '', 'main')}${btn('restore', 'Restore from a backup')}</div></article>
     <article class="card"><h2>Daily reminders</h2><p class="sm">Put two daily alerts in your phone’s own calendar. They work without internet.</p>
       <div class="row">${['Plan my day', 'Close my day'].map((l, i) => field(l, `<input type="time" data-remind="${i}" value="${esc(S.remind[i])}">`)).join('')}</div>${btn('calendar', 'Add to my calendar', '', 'main')}
       <p class="sm mute">Open the downloaded file with your calendar app. If it won’t open, two daily alarms do the same job.</p></article>
     <article class="card"><h2>Install on your phone</h2><p class="sm"><b>iPhone:</b> open this page in Safari, tap Share, then “Add to Home Screen”.</p><p class="sm"><b>Android:</b> open it in Chrome, tap the three dots, then “Install app” or “Add to Home screen”.</p><p class="sm mute">After that it opens like any app, even offline.</p></article>
-    <article class="card"><h2>Start again</h2><p class="sm">Looking at the sample never touches your own planner. Erasing removes your planner from this device for good.</p><div class="row">${mode === 'own' ? btn('sample', 'Show sample data') : ''}${btn('erase', 'Erase everything', '', 'danger')}</div></article></div>`;
+    <article class="card"><h2>Start again</h2><p class="sm">Looking at the sample never touches your own planner. ${linked() && Sync.me.user ? 'Deleting your account removes your planner, pictures and every saved copy for good.' : 'Erasing removes your planner from this device for good.'}</p><div class="row">${mode === 'own' ? btn('sample', 'Show sample data') : ''}${linked() && Sync.me.user ? (mode === 'own' ? btn('delete-account', 'Delete my account', '', 'danger') : '') : btn('erase', 'Erase everything', '', 'danger')}</div></article></div>`;
   },
 };
 
+/* ---------- account ---------- */
+const linked = () => !!Sync.link();
+function accountCard() {
+  const u = Sync.me.user, l = Sync.link();
+  if (!Sync.me.ready || mode !== 'own') return '';
+  if (u) return `<article class="card blush"><h2>My account</h2><p>Signed in as <b>${esc(u.email)}</b></p><p class="sm mute" data-saved></p><div class="row">${Sync.me.state === 'choose' ? btn('choose', 'Finish connecting', '', 'main') : btn('copies', 'See earlier copies')}${btn('signout', 'Sign out')}</div><p class="sm"><a class="link" href="privacy.html">Privacy</a></p></article>`;
+  return `<article class="card blush"><h2>${l ? 'Sign in again' : 'Keep my planner safe'}</h2><p class="sm">${l ? `You were signed out of ${esc(l.user.email)}. Your planner is still here, but new changes are only on this device until you sign in.` : 'Sign in and your planner saves to your account by itself. If you lose your phone or clear your browser, it will still be there.'}</p>${btn('signin', 'Sign in with Google', '', 'main')}<p class="sm"><a class="link" href="privacy.html">How your information is used</a></p></article>`;
+}
+function savedText() {
+  if (mode === 'sample') return 'Sample data on this device';
+  if (!Sync.me.user) return linked() ? (Sync.me.state === 'offline' ? 'Offline. Saved on this device' : 'Signed out. Saved on this device') : 'Saved on this device only';
+  return { idle: 'Saved to your account', saving: 'Saving…', offline: 'Offline. Will save when you reconnect', choose: 'Finish connecting in Settings', full: 'Too large for your account. Remove a picture', error: 'Saved here. Retrying your account' }[Sync.me.state];
+}
+function showSaved() { $('#where').textContent = savedText(); document.querySelectorAll('[data-saved]').forEach(e => { e.textContent = savedText(); }); }
+
 /* ---------- drawing ---------- */
-const page = () => { const h = location.hash.slice(1); return Object.hasOwn(VIEW, h) ? h : 'home'; };
+const showing = k => k !== 'book' || /^https:\/\//.test(BOOKING.url);
+const page = () => { const h = location.hash.slice(1); return Object.hasOwn(VIEW, h) && showing(h) ? h : 'home'; };
 let drawnDay;
 function paint(theme) {
   const [, accent, soft, blush, deep = accent, second = '#77736b'] = THEMES[theme], r = document.documentElement.style;
@@ -475,13 +507,14 @@ function render() {
   paint(S.theme);
   document.title = (p === 'home' ? '' : PAGES[p] + ' · ') + 'Intentional ME';
   const notice = mode === 'sample' ? `<div class="notice"><span><b>This is sample data.</b> Explore freely, none of it is real.</span>${btn('own', localStorage.getItem(KEY.own) ? 'Back to my planner' : 'Start my own planner', '', 'main')}</div>` : '';
-  main.innerHTML = notice + VIEW[p]();
+  const safe = mode === 'own' && p === 'home' && Sync.me.ready && !Sync.me.user && Sync.me.state !== 'offline' ? `<div class="notice"><span><b>${linked() ? 'You’ve been signed out.' : 'Your planner is only on this device.'}</b> Sign in so you never lose it.</span>${btn('signin', 'Sign in with Google', '', 'main')}</div>` : '';
+  main.innerHTML = notice + safe + VIEW[p]();
   if (p === 'tasks') drawTasks();
   main.querySelectorAll('.top textarea').forEach(fit);
-  $('#nav').innerHTML = Object.entries(PAGES).map(([k, l]) => `${k === 'settings' ? '<hr>' : ''}<a href="#${k}" ${k === p ? 'aria-current="page"' : ''}>${ic(k)}${l}</a>`).join('');
+  $('#nav').innerHTML = Object.entries(PAGES).filter(([k]) => showing(k)).map(([k, l]) => `${k === 'settings' ? '<hr>' : ''}<a href="#${k}" ${k === p ? 'aria-current="page"' : ''}>${ic(k)}${l}</a>`).join('');
   const menu = $('#app').classList.contains('menu');
   $('#tabs').innerHTML = ['home', 'today', 'tasks', 'goals'].map(k => `<a href="#${k}" ${k === p && !menu ? 'aria-current="page"' : ''}>${ic(k)}${k === 'tasks' ? 'To-do' : PAGES[k]}</a>`).join('') + `<button type="button" data-act="menu" aria-expanded="${menu}">${ic('more')}More</button>`;
-  $('#where').textContent = mode === 'sample' ? 'Sample data on this device' : 'Saved on this device';
+  showSaved();
   if (spot) main.querySelector(spot)?.focus({ preventScroll: true });
 }
 
@@ -527,7 +560,7 @@ function openForm({ title, sub, fields, saveLabel = 'Save', onSave, onDelete, on
 }
 const ask = (title, sub, saveLabel, onSave) => openForm({ title, sub, fields: [], saveLabel, onSave });
 // Save a form into a list: update the existing row, or add a new one.
-const put = (k, old, v) => commit(() => { old ? Object.assign(byId(k, old.id), v) : S[k].unshift({ id: uid(), ...v }); });
+const put = (k, old, v) => commit(() => { const x = old && byId(k, old.id); x ? Object.assign(x, v) : S[k].unshift({ id: uid(), ...old, ...v }); });
 const drop = (k, old, what) => old && (() => commit(() => { S[k] = S[k].filter(x => x.id !== old.id); }, `${what} deleted.`));
 const areaOpts = cur => [['', 'No area'], ...new Set([...S.areas, ...(cur ? [cur] : [])])];
 const editRoad = () => S.roadmap[S.year] = road();
@@ -641,7 +674,10 @@ const ACT = {
       sub: wk ? `Week of ${fdate(p)} · tasks done: ${done} · ${pct(ticks, days * S.habits.length)}% of habits kept` : `${fdate(p, { month: 'long', year: 'numeric' })} · in ${cash(total(m, 'in'))}, out ${cash(total(m, 'out'))} · tasks done: ${done}`,
       saveLabel: 'Save review', onDelete: drop('reviews', r, 'Review'),
       fields: [...qs.map((label, i) => ({ k: 'q' + i, label, type: 'area', value: r?.a[i] })), { k: 'score', label: `My score for this ${kind}, out of 10`, type: 'seg', options: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], value: r?.score }],
-      onSave: o => put('reviews', r, { kind, period: p, score: +o.score || 0, a: qs.map((_, i) => o['q' + i]) }),
+      onSave: o => {
+        const ok = put('reviews', r, { kind, period: p, score: +o.score || 0, a: qs.map((_, i) => o['q' + i]) });
+        if (ok && !wk && showing('book')) toast(`Review saved. Talk it through with ${BOOKING.coach}?`, () => { location.hash = 'book'; }, 'Book a session');
+      },
     });
   },
   idea(d) {
@@ -721,6 +757,28 @@ const ACT = {
       startSetup();
     });
   },
+  signin() { Sync.signIn(); },
+  async signout() { try { await Sync.signOut(); } catch { toast('You’re still signed in. Check your internet and try again.'); } },
+  choose() { Sync.choose(); },
+  'delete-account'() {
+    ask('Delete your account?', 'This permanently removes your account, planner, pictures and every saved copy, on all devices. It can’t be undone. Download a backup first if you might want it.', 'Delete my account', async () => {
+      try { await Sync.deleteAccount(); } catch { toast('Your account was not deleted. Check your internet and try again.'); }
+    });
+  },
+  async copies() {
+    let days;
+    try { days = await Sync.copies(); } catch { return toast('Your copies could not be loaded. Check your internet and try again.'); }
+    if (!days.length) return toast('No earlier copies yet. One is kept for each day you make changes.');
+    openForm({
+      title: 'Earlier copies', sub: 'Each copy is your planner as it was before that day’s changes. Going back replaces what you see now.', saveLabel: 'Go back to this copy',
+      fields: [{ k: 'd', label: 'Before the changes on', type: 'select', options: days.map(d => [d, fdate(d, LONG)]), value: days[0] }],
+      onSave: async o => {
+        let s;
+        try { s = await Sync.copy(o.d); } catch { return toast('That copy could not be loaded. Nothing was changed.'); }
+        commit(() => { S = s; }, 'Earlier copy restored.');
+      },
+    });
+  },
   'set-next'() { grab(); if (step < 5) { step++; drawSetup(true); } else finishSetup(); },
   'set-back'() { grab(); step--; drawSetup(true); },
   'set-chip'(d) { const l = draft[d.k]; draft[d.k] = l.includes(d.v) ? l.filter(x => x !== d.v) : [...l, d.v]; drawSetup(); document.querySelector(`#setup [data-v="${CSS.escape(d.v)}"]`)?.focus(); },
@@ -788,7 +846,7 @@ function drawSetup(move) {
   paint(draft.theme);
   $('#setup').innerHTML = `<form class="setup" data-form="setup"><div class="steps" role="img" aria-label="Step ${step + 1} of 6">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div>
     ${step ? '' : '<img class="emblem" src="icons/emblem.webp" alt="" width="190" height="190">'}<h1>${t}</h1><p class="lead">${s}</p>${body}
-    <div class="between">${step ? btn('set-back', 'Back') : btn('sample', 'Just look around first')}<button class="btn main">${['Let’s begin', 'Next', 'Next', 'Next', 'Next', 'Open my planner'][step]}</button></div></form>`;
+    <div class="between">${step ? btn('set-back', 'Back') : btn('sample', 'Just look around first')}<button class="btn main">${['Let’s begin', 'Next', 'Next', 'Next', 'Next', 'Open my planner'][step]}</button></div>${!step && Sync.me.ready && !Sync.me.user ? `<p class="sm" style="margin-top:26px">Already have a planner? ${link('signin', 'Sign in with Google')}</p>` : ''}</form>`;
   if (move) { $('#setup').scrollTop = 0; $('#setup').querySelector('input,textarea')?.focus(); }
 }
 function finishSetup() {
@@ -846,15 +904,31 @@ window.addEventListener('hashchange', () => {
   if (!draft) $('#main').focus({ preventScroll: true });
 });
 // Keep a second open tab in step, and roll over to the new day when the app is reopened.
-window.addEventListener('storage', e => { if (e.key === KEY[mode] && e.newValue && !draft && !dlg.open) { const s = read(KEY[mode]); if (s) { S = s; render(); } } });
+window.addEventListener('storage', e => { if (e.key === KEY[mode] && e.newValue && !draft) { if (dlg.open) { stale = true; return; } const s = read(KEY[mode]); if (s) { S = s; render(); } } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && drawnDay !== today() && !draft && !dlg.open) render(); });
 
 /* ---------- start ---------- */
 (() => {
   const own = read(KEY.own), stored = localStorage.getItem(KEY.own);
   if (!own && stored) try { localStorage.setItem(KEY.damaged, stored); } catch { /* no room for a copy */ }
-  if (localStorage.getItem(KEY.mode) === 'sample') { mode = 'sample'; S = read(KEY.sample) || sample(); render(); }
-  else if (own) { S = own; render(); }
-  else { mode = 'sample'; S = sample(); render(); startSetup(); }
+  const back = new URLSearchParams(location.search).get('signin');
+  if (back) history.replaceState(null, '', location.pathname + location.hash);
+  const greet = () => {
+    if (back === 'failed') toast('Sign-in didn’t finish. Please try again.');
+    else if (back === 'ok' && Sync.me.user && Sync.me.state === 'idle') toast('You’re signed in. Your planner now saves to your account.');
+  };
+  if (localStorage.getItem(KEY.mode) === 'sample') { mode = 'sample'; S = read(KEY.sample) || sample(); render(); Sync.start().then(() => { if (!dlg.open) render(); }); }
+  else if (own) { S = own; render(); Sync.start().then(() => { if (!dlg.open && !document.activeElement?.matches('main input, main textarea, main select')) render(); greet(); }); }
+  else {
+    // Nothing on this device: look for a planner in the account before offering setup.
+    mode = 'sample'; S = sample(); render();
+    $('#setup').hidden = false; $('#app').inert = true;
+    Sync.start().then(() => {
+      const saved = read(KEY.own);
+      if (saved) { endSetup(); mode = 'own'; S = saved; localStorage.setItem(KEY.mode, 'own'); render(); } else startSetup();
+      greet();
+    });
+  }
+  navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear this app's data
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

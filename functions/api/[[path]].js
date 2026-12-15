@@ -1,0 +1,179 @@
+// Intentional ME API (Cloudflare Pages Function).
+// Needs: a D1 database bound as DB, plus GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.
+// Until all three are set, /api/me answers { ready: false } and the app works on-device only.
+
+const DAY = 864e5, SESSION_DAYS = 180, KEEP_COPIES = 30;
+const MAX_PLANNER = 1_500_000, MAX_IMAGE = 1_500_000, MAX_IMAGES = 300;
+const SESSION = '__Host-im_session', HANDSHAKE = '__Host-im_signin';
+
+const TABLES = [
+  'CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, google_sub TEXT NOT NULL UNIQUE, email TEXT NOT NULL, name TEXT NOT NULL, created_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id)',
+  'CREATE TABLE IF NOT EXISTS planners (user_id TEXT PRIMARY KEY, rev INTEGER NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS copies (user_id TEXT NOT NULL, day TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (user_id, day))',
+  'CREATE TABLE IF NOT EXISTS images (user_id TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, id))',
+];
+let tablesReady;
+const prepareTables = db => tablesReady ||= db.batch(TABLES.map(t => db.prepare(t))).catch(e => { tablesReady = null; throw e; });
+
+const json = (data, status = 200, cookie) => {
+  const headers = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+  if (cookie) headers.append('set-cookie', cookie);
+  return new Response(JSON.stringify(data), { status, headers });
+};
+const go = (to, cookies = []) => {
+  const headers = new Headers({ location: to, 'cache-control': 'no-store' });
+  cookies.forEach(c => headers.append('set-cookie', c));
+  return new Response(null, { status: 302, headers });
+};
+const cookie = (name, value, seconds) => `${name}=${value}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`;
+const readCookie = (request, name) => (request.headers.get('cookie') || '').split(/;\s*/).find(c => c.startsWith(name + '='))?.slice(name.length + 1) || '';
+const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const random = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
+const sha = text => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+const hex = bytes => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('');
+
+/* ---------- signing in with Google (authorisation code + PKCE) ---------- */
+async function startSignIn(url, env) {
+  const state = random(), nonce = random(), verifier = random();
+  const q = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID, redirect_uri: url.origin + '/api/auth/callback', response_type: 'code',
+    scope: 'openid email profile', state, nonce, code_challenge: b64url(await sha(verifier)), code_challenge_method: 'S256', prompt: 'select_account',
+  });
+  return go('https://accounts.google.com/o/oauth2/v2/auth?' + q, [cookie(HANDSHAKE, [state, nonce, verifier].join('.'), 600)]);
+}
+async function finishSignIn(request, url, env) {
+  const clear = cookie(HANDSHAKE, '', 0), fail = () => go('/?signin=failed', [clear]);
+  const [state, nonce, verifier] = readCookie(request, HANDSHAKE).split('.');
+  const code = url.searchParams.get('code');
+  if (!code || !state || !verifier || url.searchParams.get('state') !== state) return fail();
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: url.origin + '/api/auth/callback', grant_type: 'authorization_code', code_verifier: verifier }),
+  });
+  if (!r.ok) { console.error('google token exchange failed', r.status); return fail(); }
+  // The token comes straight from Google over TLS, so its claims are checked but not its signature.
+  let who;
+  try {
+    const part = (await r.json()).id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    who = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), c => c.charCodeAt(0))));
+  } catch { return fail(); }
+  const good = who.aud === env.GOOGLE_CLIENT_ID && ['https://accounts.google.com', 'accounts.google.com'].includes(who.iss) && who.exp * 1000 > Date.now() && who.nonce === nonce && who.sub;
+  if (!good) return fail();
+
+  const user = await env.DB.prepare('INSERT INTO users (id, google_sub, email, name, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (google_sub) DO UPDATE SET email = excluded.email, name = excluded.name RETURNING id')
+    .bind(crypto.randomUUID(), String(who.sub), String(who.email || ''), String(who.given_name || who.name || ''), Date.now()).first();
+  const token = random();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(Date.now()),
+    env.DB.prepare('INSERT INTO sessions (hash, user_id, expires_at) VALUES (?, ?, ?)').bind(hex(await sha(token)), user.id, Date.now() + SESSION_DAYS * DAY),
+  ]);
+  return go('/?signin=ok', [clear, cookie(SESSION, token, SESSION_DAYS * 86400)]);
+}
+
+/* ---------- planner storage ---------- */
+const refs = p => [p.photo, ...(Array.isArray(p.board) ? p.board.map(b => b?.img) : [])].filter(x => typeof x === 'string' && x.startsWith('img:')).map(x => x.slice(4));
+
+async function savePlanner(request, db, uid) {
+  const text = await request.text();
+  if (text.length > MAX_PLANNER) return json({ error: 'too-big' }, 413);
+  let body;
+  try { body = JSON.parse(text); } catch { return json({ error: 'bad-json' }, 400); }
+  const { rev, data } = body || {};
+  if (!Number.isInteger(rev) || rev < 0 || !data || typeof data !== 'object' || data.v !== 1) return json({ error: 'bad-planner' }, 400);
+
+  const need = new Set(refs(data));
+  if (need.size) {
+    const { results } = await db.prepare('SELECT id FROM images WHERE user_id = ?').bind(uid).all();
+    results.forEach(r => need.delete(r.id));
+    if (need.size) return json({ missing: [...need] }, 422);
+  }
+  const now = Date.now(), day = new Date(now).toISOString().slice(0, 10), str = JSON.stringify(data);
+  let saved;
+  if (rev === 0) {
+    saved = await db.prepare('INSERT INTO planners (user_id, rev, data, updated_at) VALUES (?, 1, ?, ?) ON CONFLICT (user_id) DO NOTHING').bind(uid, str, now).run();
+  } else {
+    // The first save of each day keeps a copy of the planner as it was before.
+    const [copied, updated] = await db.batch([
+      db.prepare('INSERT INTO copies (user_id, day, data) SELECT user_id, ?, data FROM planners WHERE user_id = ? AND rev = ? ON CONFLICT (user_id, day) DO NOTHING').bind(day, uid, rev),
+      db.prepare('UPDATE planners SET data = ?, rev = rev + 1, updated_at = ? WHERE user_id = ? AND rev = ?').bind(str, now, uid, rev),
+    ]);
+    saved = updated;
+    if (copied.meta.changes) {
+      await db.batch([
+        db.prepare('DELETE FROM copies WHERE user_id = ?1 AND day NOT IN (SELECT day FROM copies WHERE user_id = ?1 ORDER BY day DESC LIMIT ?2)').bind(uid, KEEP_COPIES),
+        // Pictures no planner or copy mentions any more.
+        db.prepare('DELETE FROM images WHERE user_id = ?1 AND created_at < ?2 AND NOT EXISTS (SELECT 1 FROM planners p WHERE p.user_id = ?1 AND instr(p.data, images.id)) AND NOT EXISTS (SELECT 1 FROM copies c WHERE c.user_id = ?1 AND instr(c.data, images.id))').bind(uid, now - 2 * DAY),
+      ]);
+    }
+  }
+  if (saved.meta.changes) return json({ rev: rev + 1 });
+  const cur = await db.prepare('SELECT rev, data FROM planners WHERE user_id = ?').bind(uid).first();
+  return json(cur ? { rev: cur.rev, data: JSON.parse(cur.data) } : { rev: 0, data: null }, 409);
+}
+async function saveImage(request, db, uid, id) {
+  const text = await request.text();
+  if (text.length > MAX_IMAGE) return json({ error: 'too-big' }, 413);
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(text) || hex(await sha(text)) !== id) return json({ error: 'bad-image' }, 400);
+  const { n } = await db.prepare('SELECT COUNT(*) AS n FROM images WHERE user_id = ?').bind(uid).first();
+  if (n >= MAX_IMAGES) return json({ error: 'too-many' }, 413);
+  await db.prepare('INSERT INTO images (user_id, id, data, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, id) DO UPDATE SET created_at = excluded.created_at').bind(uid, id, text, Date.now()).run();
+  return json({ ok: true });
+}
+
+/* ---------- routes ---------- */
+async function route({ request, env, params }) {
+  const url = new URL(request.url), [a, b] = [].concat(params.path || []), is = (m, x) => request.method === m && a === x;
+  const ready = !!(env.DB && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+  if (!ready) return is('GET', 'me') ? json({ ready: false, user: null }) : json({ error: 'not-set-up' }, 503);
+  if (request.method !== 'GET' && request.headers.get('origin') !== url.origin) return json({ error: 'bad-origin' }, 403);
+  const db = env.DB;
+  await prepareTables(db);
+
+  if (is('GET', 'auth')) return b === 'google' ? startSignIn(url, env) : b === 'callback' ? finishSignIn(request, url, env) : json({ error: 'not-found' }, 404);
+
+  const token = readCookie(request, SESSION), hash = token && hex(await sha(token));
+  const user = token && await db.prepare('SELECT u.id, u.email, u.name, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ? AND s.expires_at > ?').bind(hash, Date.now()).first();
+  if (is('GET', 'me')) {
+    if (!user) return json({ ready, user: null });
+    let again; // keep people who use the app signed in
+    if (user.expires_at < Date.now() + (SESSION_DAYS - 7) * DAY) {
+      await db.prepare('UPDATE sessions SET expires_at = ? WHERE hash = ?').bind(Date.now() + SESSION_DAYS * DAY, hash).run();
+      again = cookie(SESSION, token, SESSION_DAYS * 86400);
+    }
+    return json({ ready, user: { id: user.id, email: user.email, name: user.name } }, 200, again);
+  }
+  if (!user) return json({ error: 'signed-out' }, 401);
+  const uid = user.id;
+
+  if (is('GET', 'planner')) {
+    const p = await db.prepare('SELECT rev, data FROM planners WHERE user_id = ?').bind(uid).first();
+    if (!p) return json({ rev: 0, data: null });
+    return String(p.rev) === url.searchParams.get('rev') ? json({ rev: p.rev, same: true }) : json({ rev: p.rev, data: JSON.parse(p.data) });
+  }
+  if (is('PUT', 'planner')) return savePlanner(request, db, uid);
+  if (a === 'images' && /^[0-9a-f]{64}$/.test(b || '')) {
+    if (request.method === 'PUT') return saveImage(request, db, uid, b);
+    const i = request.method === 'GET' && await db.prepare('SELECT data FROM images WHERE user_id = ? AND id = ?').bind(uid, b).first();
+    return i ? json({ data: i.data }) : json({ error: 'not-found' }, 404);
+  }
+  if (is('GET', 'copies')) {
+    if (!b) return json({ days: (await db.prepare('SELECT day FROM copies WHERE user_id = ? ORDER BY day DESC').bind(uid).all()).results.map(r => r.day) });
+    const c = await db.prepare('SELECT data FROM copies WHERE user_id = ? AND day = ?').bind(uid, b).first();
+    return c ? json({ data: JSON.parse(c.data) }) : json({ error: 'not-found' }, 404);
+  }
+  if (is('POST', 'signout')) {
+    await db.prepare('DELETE FROM sessions WHERE hash = ?').bind(hash).run();
+    return json({ ok: true }, 200, cookie(SESSION, '', 0));
+  }
+  if (is('DELETE', 'account')) {
+    await db.batch([...['sessions', 'planners', 'copies', 'images'].map(t => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(uid)), db.prepare('DELETE FROM users WHERE id = ?').bind(uid)]);
+    return json({ ok: true }, 200, cookie(SESSION, '', 0));
+  }
+  return json({ error: 'not-found' }, 404);
+}
+export async function onRequest(ctx) {
+  try { return await route(ctx); }
+  catch (e) { console.error(e?.stack || e); return json({ error: 'server' }, 500); }
+}

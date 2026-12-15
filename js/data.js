@@ -13,6 +13,9 @@ const THEMES = {
   rose: ['Rose', '#f0a6b5', '#fff7f8', '#fbe6ea'],
 };
 
+// Paste the Calendly or Cal.com link here. The booking page stays hidden until it is set.
+const BOOKING = { coach: 'Coach Vivian', url: '' };
+
 const AREAS = ['Faith', 'Family', 'Health', 'Career', 'Business', 'Money', 'Learning', 'Relationships', 'Personal growth', 'Ministry', 'Home', 'Fun'];
 const HABITS = ['Prayer and Bible time', 'Exercise', 'Drink enough water', 'Read for 20 minutes', 'Phone-free first hour', 'Work on my biggest goal', 'Gratitude journal', 'Plan tomorrow', 'Family time', 'Asleep by 10:30 pm'];
 const RHYTHM = [
