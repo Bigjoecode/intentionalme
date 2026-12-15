@@ -24,7 +24,7 @@ Until all three exist, the app hides sign-in and works on-device only. Never com
 
 ### Turning on booking
 
-Set `BOOKING.url` in `js/data.js`. Also replace `CONTACT_EMAIL` in `privacy.html`.
+Set `BOOKING.url` in `js/data.js`.
 
 ## Where things are
 
