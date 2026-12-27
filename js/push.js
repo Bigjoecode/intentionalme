@@ -1,11 +1,12 @@
 // Daily reminder notifications. Subscribes this device with the browser's own push service and tells
 // the server (api/push) when to remind, in the person's time zone. Works without signing in.
-// State: checking, on, off, blocked, install (iPhone/iPad: add to Home Screen first), unsupported, unavailable, offline.
+// State: checking, on, off, ask (the browser gave no answer), blocked, install (iPhone/iPad: add to Home Screen first), unsupported, unavailable, offline.
 const Push = (() => {
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-  const me = { state: 'checking', ios, installed, changed() {} };
+  const android = /Android/i.test(navigator.userAgent);
+  const me = { state: 'checking', ios, android, installed, changed() {}, permission: () => ('Notification' in window ? Notification.permission : 'unsupported') };
   let key = '', sub = null, wait;
 
   const set = s => { if (me.state !== s) { me.state = s; me.changed(); } };
@@ -33,7 +34,8 @@ const Push = (() => {
   // Must be called straight from a tap: Safari only shows the permission prompt then.
   me.on = async times => {
     const p = await Notification.requestPermission();
-    if (p !== 'granted') { set(p === 'denied' ? 'blocked' : 'off'); return false; }
+    // "default" means no answer: Chrome often skips or quietly hides the prompt for sites you rarely visit.
+    if (p !== 'granted') { set(p === 'denied' ? 'blocked' : 'ask'); return false; }
     if (!key) { const j = await api('GET'); if (!j.ready) { set('unavailable'); return false; } key = j.key; }
     const reg = await worker(), options = { userVisibleOnly: true, applicationServerKey: bytes(key) };
     try { sub = await reg.pushManager.subscribe(options); }
