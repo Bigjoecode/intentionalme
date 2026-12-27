@@ -8,13 +8,23 @@
 <meta name="description" content="Intentional ME 2027: your personal companion for purposeful living. Dream, plan, grow, reflect and track your progress all year.">
 <meta name="theme-color" content="#060606">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Intentional ME">
+<meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+<div id="splash" aria-hidden="true">
+  <div class="sp-glow"></div>
+  <div class="sp-mark"><span class="sp-ring"></span><img src="icons/emblem.webp" alt="" width="148" height="148" fetchpriority="high"></div>
+  <p class="sp-word"><span>intentional</span><b>me</b></p>
+  <p class="sp-ed">2027 Edition</p>
+  <p class="sp-line">Live deliberately. Grow continuously. Become intentionally.</p>
+  <div class="sp-bar"><i></i></div>
+</div>
 <div id="app">
   <header id="top">
     <a class="brand" href="#home" aria-label="Intentional ME 2027, home"><img src="icons/icon-192.png" alt="" width="30" height="30"><span>intentional<b>me</b></span><em>2027</em></a>
@@ -36,6 +46,7 @@
 <noscript>Intentional ME needs JavaScript to run.</noscript>
 <script src="js/data.js"></script>
 <script src="js/sync.js"></script>
+<script src="js/push.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

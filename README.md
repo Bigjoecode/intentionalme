@@ -40,12 +40,35 @@ Until all three exist, the app hides sign-in and works on-device only. Never com
 
 Set `BOOKING.url` in `js/data.js`.
 
+### Turning on daily reminders
+
+Reminders are real push notifications: they arrive at the chosen times even when the app is closed. Each device turns them on in **My settings → Daily reminders**; no sign-in is needed. On iPhone and iPad they work only once the app is added to the Home Screen (iOS 16.4 or later).
+
+1. Make a key pair once: `node scripts/vapid-keys.mjs`. Keep the private key secret.
+2. In the Cloudflare dashboard, open the Pages project → Settings → Variables and secrets. Add `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (as secrets) for Production, then redeploy. The D1 binding `DB` must be set too.
+3. Deploy the sender, a small Worker that runs every five minutes:
+   ```
+   cd workers/reminders
+   npx wrangler deploy
+   npx wrangler secret put VAPID_PUBLIC_KEY
+   npx wrangler secret put VAPID_PRIVATE_KEY
+   ```
+   `workers/reminders/wrangler.toml` points at the same D1 database as the site. Change `SITE_URL` there if the site moves to its own domain.
+
+To try it on your computer, put the two keys in `.dev.vars` (ignored by git) and run `npx wrangler pages dev . --d1 DB=intentionalme-local`.
+
+Until the keys are set, the settings page offers the calendar file instead.
+
 ## Where things are
 
 - `js/data.js`: the edition year, colour themes, words of the day, thoughts, Bible verses and reading plans, affirmations, suggested habits, life areas and money categories
 - `js/app.js`: the app (sections are listed in `SECTIONS`, home widgets in `WIDGETS` and `WBODY`, pages in `VIEW`, buttons in `ACT`)
 - `js/sync.js`: accounts, saving and merging between devices
+- `js/push.js`: turning daily reminders on and off on this device
 - `functions/api/`: the server side (Cloudflare Pages Functions and D1)
+- `lib/webpush.js`: sending push notifications, shared by the API and the reminder worker
+- `workers/reminders/`: the Worker that sends reminders on time
+- `scripts/vapid-keys.mjs`: makes the keys for reminders
 - `css/app.css`: styling, with dark (default) and light colour tokens at the top
 - `fonts/`: Onest, used under the SIL Open Font License (`fonts/OFL.txt`)
 - `icons/`: logo and app icons

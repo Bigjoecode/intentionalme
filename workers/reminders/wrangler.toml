@@ -1,0 +1,17 @@
+# Deploy from this folder with: npx wrangler deploy
+# Then add the keys once: npx wrangler secret put VAPID_PUBLIC_KEY  (and VAPID_PRIVATE_KEY)
+name = "intentionalme-reminders"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+SITE_URL = "https://intentionalme.pages.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "intentionalme"
+database_id = "c9f74b45-88ab-48f9-99d5-ae738833aa31"

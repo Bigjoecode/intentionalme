@@ -28,6 +28,8 @@ const shiftMonth = (m, n) => { const x = day(m + '-01'); x.setMonth(x.getMonth()
 const daysIn = m => new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
 
 const ICON = {
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0',
+  install: 'M12 3v11M8 10l4 4 4-4M5 17v3h14v-3',
   home: 'M3 11 12 3l9 8M5 9.5V21h5v-6h4v6h5V9.5',
   planner: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h2M14 14h2M8 17h2',
   vision: 'M4 4h16v16H4zM4 17l5-5 4 4 3-3 4 4M15 8.5v.1',
@@ -131,7 +133,7 @@ const WATER = 8;
 
 /* ---------- state ---------- */
 // Sample data has its own key, so exploring can never overwrite a real planner.
-const KEY = { own: 'intentionalme.planner', sample: 'intentionalme.sample', mode: 'intentionalme.mode', damaged: 'intentionalme.planner.damaged', link: 'intentionalme.link', draft: 'intentionalme.setup' };
+const KEY = { own: 'intentionalme.planner', sample: 'intentionalme.sample', mode: 'intentionalme.mode', damaged: 'intentionalme.planner.damaged', link: 'intentionalme.link', draft: 'intentionalme.setup', nudge: 'intentionalme.nudge' };
 
 function guessCurrency() {
   const z = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
@@ -144,7 +146,7 @@ function blank() {
     currency: guessCurrency(), theme: 'layers', look: 'dark', verse: true, areas: [], habits: [], habitLog: {},
     rhythm: RHYTHM.map(([time, text]) => ({ id: uid(), time, text })),
     tasks: [], top3: {}, days: {}, focus: {}, goals: [], money: [], moneyGoal: null, budget: {}, board: [], roadmap: {}, reviews: [], ideas: [],
-    lastBackup: '', remind: ['06:30', '21:00'],
+    lastBackup: '', remind: ['06:30', '21:00'], remindOn: [true, true],
     // Added in the 2027 edition. Starter lists use fixed ids so two devices never duplicate them.
     tiles: [...DEFAULT_TILES], journal: {}, affirm: AFFIRMATIONS.map((text, i) => ({ id: 'a' + i, text })), said: {},
     prayers: [], bible: 'proverbs', readLog: [], scriptures: [], growth: [], books: [],
@@ -244,6 +246,7 @@ function clean(raw) {
   s.tiles = [...new Set(s.tiles.filter(k => Object.hasOwn(SECTIONS, k)))];
   s.readLog = [...new Set(s.readLog.filter(isDate))];
   s.remind = ['06:30', '21:00'].map((d, i) => isTime(s.remind[i]) ? s.remind[i] : d);
+  s.remindOn = [0, 1].map(i => !Array.isArray(s.remindOn) || s.remindOn[i] !== false);
   if (!isDate(s.lastBackup)) s.lastBackup = '';
   s.bounds = Object.fromEntries(['attention', 'stop', 'distract', 'limits'].map(k => [k, typeof s.bounds[k] === 'string' ? s.bounds[k] : '']));
   rows('habits', () => ({}));
@@ -614,6 +617,41 @@ function verseCard() {
 
 /* ---------- pages ---------- */
 let filter = { tab: 'open', q: '', area: '', prio: '' }, weekOf = null, monthOf = null, calOf = null, jrOf = null, repOf = null, resetOf = null, goalArea = '';
+/* ---------- reminders and installing ---------- */
+const remindTimes = () => S.remind.map((t, i) => S.remindOn[i] ? t : '');
+const REMINDERS = [['Plan my day', 'Your intention and top three'], ['Close my day', 'Habits, journal and tomorrow’s plan']];
+let installPrompt = null;
+const nudged = k => { try { return !!JSON.parse(localStorage.getItem(KEY.nudge) || '{}')[k]; } catch { return true; } };
+function markNudge(k) { try { localStorage.setItem(KEY.nudge, JSON.stringify({ ...JSON.parse(localStorage.getItem(KEY.nudge) || '{}'), [k]: 1 })); } catch { /* fine */ } }
+function remindCard() {
+  const st = Push.state, on = st === 'on';
+  const rows = REMINDERS.map(([l, sub], i) => `<div class="remind ${S.remindOn[i] ? '' : 'off'}"><label class="switch"><input type="checkbox" data-act="remind-on" data-n="${i}" ${S.remindOn[i] ? 'checked' : ''} aria-label="${l}"><span></span></label>
+    <span class="grow"><b>${l}</b><small>${sub}</small></span><input type="time" data-remind="${i}" value="${esc(S.remind[i])}" aria-label="${l} time" ${S.remindOn[i] ? '' : 'disabled'}></div>`).join('');
+  const say = {
+    checking: '<p class="sm mute">Checking this device…</p>',
+    on: `<p class="pstat on"><i></i>Reminders are on for this device.</p><div class="row">${btn('push-test', 'Send a test', 'bell')}${btn('push-off', 'Turn off', '', 'ghost')}</div>`,
+    off: `<div class="row">${btn('push-on', 'Turn on reminders', 'bell', 'main')}</div><p class="sm mute">Your phone will ask for permission. You can turn them off any time.</p>`,
+    blocked: '<p class="pstat"><i></i>Notifications are blocked for Intentional ME.</p><p class="sm mute">Allow notifications for this app in your browser or phone settings, then come back here.</p>',
+    install: '<p class="pstat"><i></i>Add the app to your Home Screen first.</p><p class="sm mute">On iPhone and iPad, reminders only work in the installed app. In Safari, tap Share, then “Add to Home Screen”. Open Intentional ME from there and turn reminders on here.</p>',
+    unsupported: '<p class="sm mute">This browser can’t show reminders. Try Chrome, Edge, Firefox or Safari, or add them to your calendar below.</p>',
+    unavailable: '<p class="sm mute">Reminders aren’t available right now. You can still add them to your calendar below.</p>',
+    offline: '<p class="sm mute">You’re offline. Connect to the internet to turn reminders on.</p>',
+  }[st] || '';
+  return card('Daily reminders', `<p class="sm">A gentle nudge each morning and evening, even when the app is closed.</p><div class="reminds">${rows}</div>${say}
+    <div class="between cal-alt"><span class="sm mute">${on ? 'Prefer your calendar too?' : 'Or use your phone’s calendar. Works offline.'}</span>${btn('calendar', 'Add to my calendar', 'planner', 'ghost')}</div>`, 'glow');
+}
+function installCard() {
+  if (Push.installed()) return card('Installed', '<p class="pstat on"><i></i>You’re using the installed app.</p><p class="sm mute">It opens from your home screen like any app, and works offline.</p>');
+  return card('Install on your phone', `${installPrompt ? `<div class="row">${btn('install', 'Install the app', 'install', 'main')}</div>` : ''}<p class="sm"><b>iPhone:</b> open this page in Safari, tap Share, then “Add to Home Screen”.</p><p class="sm"><b>Android:</b> open it in Chrome, tap the three dots, then “Install app”.</p><p class="sm mute">After that it opens like any app, even offline, and can send you reminders.</p>`);
+}
+// One gentle prompt on Home at a time: reminders first, then installing.
+function nudge() {
+  if (mode !== 'own') return '';
+  if (Push.state === 'off' && !nudged('push')) return `<div class="notice glow nudge"><span>${ic('bell')}<span><b>Never miss your daily intention.</b> A reminder each morning and evening.</span></span><span class="row">${btn('nudge-x', 'Not now', '', 'ghost', 'data-k="push"')}${btn('push-on', 'Turn on', '', 'main')}</span></div>`;
+  if (!Push.installed() && (installPrompt || Push.ios) && !nudged('install')) return `<div class="notice glow nudge"><span>${ic('install')}<span><b>Install Intentional ME.</b> ${installPrompt ? 'Open it from your home screen like any app, even offline.' : 'In Safari, tap Share, then “Add to Home Screen”.'}</span></span><span class="row">${btn('nudge-x', installPrompt ? 'Not now' : 'Got it', '', 'ghost', 'data-k="install"')}${installPrompt ? btn('install', 'Install', '', 'main') : ''}</span></div>`;
+  return '';
+}
+
 const VIEW = {
   home() {
     const h = new Date().getHours(), t = today(), c = countdown(), m = t.slice(0, 7), v = daily(VERSES, 3);
@@ -626,7 +664,7 @@ const VIEW = {
         <label class="intent"><span class="vh">What will you do intentionally today?</span><input data-day="intent" maxlength="160" placeholder="What will you do intentionally today?" value="${esc((S.days[t] || {}).intent)}"><a class="go" href="#today" aria-label="Plan my day">${ic('arrow')}</a></label>
         <div class="stage-chips">${btn('task', 'Add a to-do', 'plus', 'glass')}${btn('jr-open', 'Journal', 'journal', 'glass')}${btn('palette', 'Search', 'search', 'glass')}</div>
         <p class="stage-note">“${esc(S.verse ? v[0] : REMINDER)}”${S.verse ? ` <span>${esc(v[1])}</span>` : ''}</p></div></section>
-    ${resetDue ? `<a class="notice glow" href="#reset"><span>${ic('reset')}<span><b>It’s a new month.</b> Take ten minutes for your ${fdate(m + '-01', { month: 'long' })} reset.</span></span><span class="btn main">Start my reset</span></a>` : ''}
+    ${nudge()}${resetDue ? `<a class="notice glow" href="#reset"><span>${ic('reset')}<span><b>It’s a new month.</b> Take ten minutes for your ${fdate(m + '-01', { month: 'long' })} reset.</span></span><span class="btn main">Start my reset</span></a>` : ''}
     <div class="dashhead"><div><span class="pill-label">My dashboard</span><h2 class="display h2">${editing ? 'Make it yours. <span class="dim">Drag, resize or remove.</span>' : `Your ${S.year}, <span class="dim">at a glance.</span>`}</h2></div>
       <div class="row">${editing ? btn('widget-reset', 'Reset', '', 'ghost') + btn('widget-gallery', 'Add widget', 'plus') + btn('widget-edit', 'Done', 'check', 'main') : btn('widget-gallery', 'Add widget', 'plus') + btn('widget-edit', 'Customise', 'pen')}</div></div>
     <div class="widgets ${editing ? 'editing' : ''}">${ws.map(widgetHTML).join('')}${editing || !ws.length ? `<button type="button" class="widget w-s addw" data-act="widget-gallery">${ic('plus')}<span>Add a widget</span></button>` : ''}</div>`;
@@ -900,10 +938,8 @@ const VIEW = {
     ${list('areas', 'Life areas', 'Add a life area')}${list('habits', 'Daily habits', 'Add a habit')}
     ${card('Back up and restore', `<p class="sm">${linked() ? 'Your planner is saved to your account automatically. You can also download your own copy whenever you like.' : 'Your planner is stored only in this browser, on this device. Clearing your browser or losing your phone would erase it. Save a backup each week and keep it somewhere safe, like your email or cloud drive.'}</p>
       <p class="sm b">Last backup: ${S.lastBackup ? fdate(S.lastBackup, LONG) : 'never'}</p><div class="row">${btn('backup', 'Download my backup', '', 'main')}${btn('restore', 'Restore from a backup')}</div>`, 'blush')}
-    ${card('Daily reminders', `<p class="sm">Put two daily alerts in your phone’s own calendar. They work without internet.</p>
-      <div class="row">${['Plan my day', 'Close my day'].map((l, i) => field(l, `<input type="time" data-remind="${i}" value="${esc(S.remind[i])}">`)).join('')}</div>${btn('calendar', 'Add to my calendar', '', 'main')}
-      <p class="sm mute">Open the downloaded file with your calendar app. If it won’t open, two daily alarms do the same job.</p>`)}
-    ${card('Install on your phone', '<p class="sm"><b>iPhone:</b> open this page in Safari, tap Share, then “Add to Home Screen”.</p><p class="sm"><b>Android:</b> open it in Chrome, tap the three dots, then “Install app” or “Add to Home screen”.</p><p class="sm mute">After that it opens like any app, even offline.</p>')}
+    ${remindCard()}
+    ${installCard()}
     ${card('Start again', `<p class="sm">Looking at the sample never touches your own planner. ${linked() && Sync.me.user ? 'Deleting your account removes your planner, pictures and every saved copy for good.' : 'Erasing removes your planner from this device for good.'}</p><div class="row">${mode === 'own' ? btn('sample', 'Show sample data') : ''}${linked() && Sync.me.user ? (mode === 'own' ? btn('delete-account', 'Delete my account', '', 'danger') : '') : btn('erase', 'Erase everything', '', 'danger')}</div>`)}</div>`;
   },
 };
@@ -970,8 +1006,11 @@ function render() {
   document.title = (p === 'home' ? '' : PAGES[p] + ' · ') + `Intentional ME ${EDITION}`;
   const notice = mode === 'sample' ? `<div class="notice"><span><b>This is sample data.</b> Explore freely, none of it is real.</span>${btn('own', localStorage.getItem(KEY.own) ? 'Back to my planner' : 'Start my own planner', '', 'main')}</div>` : '';
   const safe = mode === 'own' && p === 'home' && Sync.me.ready && !Sync.me.user && Sync.me.state !== 'offline' ? `<div class="notice"><span><b>${linked() ? 'You’ve been signed out.' : 'Your planner is only on this device.'}</b> Sign in so you never lose it.</span>${btn('signin', 'Sign in with Google', '', 'main')}</div>` : '';
+  const moved = main.dataset.page !== p || main.dataset.sub !== (sub || '');
   main.innerHTML = notice + safe + VIEW[p](sub);
+  main.classList.toggle('enter', moved);
   main.dataset.page = p;
+  main.dataset.sub = sub || '';
   if (p === 'time' && sub === 'priorities') drawTasks();
   main.querySelectorAll('.top textarea').forEach(fit);
   const inSection = SECTIONS[p] && !TABS.some(t => t[0] === p);
@@ -1325,6 +1364,23 @@ const ACT = {
       localStorage.getItem(KEY.own) ? ask('Replace your planner?', 'Everything in your current planner will be replaced by this backup. This can’t be undone.', 'Replace it', go) : go();
     });
   },
+  'push-on'() {
+    Push.on(remindTimes()).then(ok => { if (ok) { toast('Daily reminders are on.'); markNudge('push'); } else if (Push.state === 'blocked') toast('Notifications are blocked. Allow them in your settings to get reminders.'); })
+      .catch(() => toast('Couldn’t turn on reminders. Please check your connection and try again.'));
+  },
+  'push-off'() { Push.off().then(() => toast('Reminders are off for this device.')); },
+  'push-test'() { Push.test().then(() => toast('Test sent. It should arrive in a few seconds.'), () => toast('The test didn’t send. Try turning reminders off and on again.')); },
+  'remind-on'(d) {
+    S.remindOn[d.n] = !S.remindOn[d.n];
+    save(); render();
+    if (Push.state === 'on') Push.sync(remindTimes());
+  },
+  'nudge-x'(d) { markNudge(d.k); render(); },
+  install() {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    installPrompt.userChoice.finally(() => { installPrompt = null; markNudge('install'); render(); });
+  },
   calendar() {
     const d = today().replace(/-/g, ''), st = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
     const ev = (t, s, i) => ['BEGIN:VEVENT', `UID:intentional-me-${i}-${d}`, `DTSTAMP:${st}`, `DTSTART:${d}T${t.replace(':', '')}00`, 'DURATION:PT10M', 'RRULE:FREQ=DAILY', `SUMMARY:${s}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${s}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'];
@@ -1560,7 +1616,7 @@ function drawSetup(move) {
   paint(draft.theme, draft.look);
   keepDraft();
   const offer = Sync.me.ready && !Sync.me.user, last = offer && step === LAST;
-  $('#setup').innerHTML = `<form class="setup ${step ? '' : 'first'}" data-form="setup">${step ? `<div class="steps" role="img" aria-label="Step ${step} of ${LAST}">${Array.from({ length: LAST }, (_, i) => `<i class="${i < step ? 'on' : ''}"></i>`).join('')}</div>` : `<div class="brandline"><img src="icons/icon-192.png" alt="" width="44" height="44"><span><b>INTENTIONAL ME</b><small>${EDITION} Edition</small></span></div>`}
+  $('#setup').innerHTML = `<form class="setup ${step ? '' : 'first'} ${move ? 'enter' : ''}" data-form="setup">${step ? `<div class="steps" role="img" aria-label="Step ${step} of ${LAST}">${Array.from({ length: LAST }, (_, i) => `<i class="${i < step ? 'on' : ''}"></i>`).join('')}</div>` : `<div class="brandline"><img src="icons/icon-192.png" alt="" width="44" height="44"><span><b>INTENTIONAL ME</b><small>${EDITION} Edition</small></span></div>`}
     <h1>${t}</h1><p class="lead">${s}</p>${body}
     <div class="between">${step ? btn('set-back', 'Back') : btn('sample', 'Just look around first')}<button class="btn main">${step ? step === LAST ? last ? 'Save my planner with Google' : 'Open my planner' : 'Next' : `Let’s make ${y} count!`}</button></div>${last ? `<p class="sm" style="margin-top:26px">Signing in keeps your planner safe if you lose this device or clear your browser. ${link('set-skip', 'Not now')}</p>` : ''}${!step && offer ? `<p class="sm" style="margin-top:26px">Already have a planner? ${link('signin', 'Sign in with Google')}</p>` : ''}</form>`;
   if (move) { hideToast(); $('#setup').scrollTop = 0; $('#setup').querySelector('input,textarea')?.focus(); }
@@ -1582,6 +1638,9 @@ function finishSetup() {
 }
 
 /* ---------- events ---------- */
+// Android and desktop Chrome offer an install prompt; keep it for our own Install button.
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; if (!dlg.open && ['home', 'settings'].includes(route()[0])) render(); });
+addEventListener('appinstalled', () => { installPrompt = null; markNudge('install'); toast('Intentional ME is installed. Open it from your home screen.'); });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (!e.target.closest('#mega, #megabtn')) { $('#mega').hidden = true; $('#megabtn').setAttribute('aria-expanded', 'false'); }
@@ -1665,7 +1724,7 @@ document.addEventListener('input', e => {
   if (d.bound) { S.bounds[d.bound] = el.value; return save(); }
   if (d.reset) { (S.resets[d.m] ||= {})[d.reset] = el.value; return save(); }
   if (d.rhythm) { if (d.rhythm === 'text' || el.value) { S.rhythm[d.i][d.rhythm] = el.value; save(); } return; }
-  if (d.remind) { if (el.value) { S.remind[d.remind] = el.value; save(); } return; }
+  if (d.remind) { if (el.value) { S.remind[d.remind] = el.value; save(); if (Push.state === 'on') Push.sync(remindTimes()); } return; }
   if (d.set) { S[d.set] = d.set === 'verse' ? !!el.value : el.value; save(); if (d.set === 'bible') render(); }
 });
 document.addEventListener('keydown', e => {
@@ -1720,4 +1779,25 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { 
   }
   navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear this app's data
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Reminders: show this device's state, and keep the server's time zone up to date when travelling.
+  Push.changed = () => { if (!dlg.open && !document.activeElement?.matches('main input, main textarea, main select')) render(); };
+  Push.check().then(() => { if (Push.state === 'on') Push.sync(remindTimes()); });
+  launch();
 })();
+
+/* ---------- opening animation ---------- */
+// Plays in full when the app is opened, briefly on a reload in the same visit. It never holds the app back for long.
+function launch() {
+  const sp = $('#splash');
+  if (!sp) return;
+  let again = false;
+  try { again = sessionStorage.getItem('intentionalme.opened') === '1'; sessionStorage.setItem('intentionalme.opened', '1'); } catch { /* private mode */ }
+  if (again) sp.classList.add('quick');
+  document.body.classList.add('launching');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, wait = again || calm ? 350 : 2100;
+  setTimeout(() => {
+    sp.classList.add('out');
+    document.body.classList.remove('launching');
+    setTimeout(() => sp.remove(), 700);
+  }, Math.max(0, wait - performance.now()));
+}
