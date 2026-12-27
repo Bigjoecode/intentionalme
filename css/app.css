@@ -122,6 +122,7 @@ main{max-width:1400px;margin:0 auto;padding:8px 20px 120px}
 /* Section pages open on a photo banner; dark text tokens inside it in both modes. */
 .phead.pic{position:relative;isolation:isolate;overflow:hidden;margin:18px 0 22px;padding:72px 36px 34px;min-height:300px;align-content:end;border-radius:24px;border:1px solid rgba(255,255,255,.1);
   --bg:#060606;--ink:#f5f5f5;--sec:#d2d2d2;--mute:#b8b8b8;--line:rgba(255,255,255,.16);--line2:rgba(255,255,255,.26);--hover:rgba(255,255,255,.34);--card:rgba(13,13,13,.5);--card2:rgba(20,20,20,.55);--raise:rgba(26,26,26,.6);--tint:rgba(255,255,255,.08);--glass:rgba(13,13,13,.5);color:var(--ink);background:#0b0b0b}
+.phead.pic{clip-path:inset(0 round 24px)}
 .phead.pic::before{content:"";position:absolute;inset:0;z-index:-2;background:var(--pic) center/cover;animation:pic-in 1.4s cubic-bezier(.2,.8,.2,1) both}
 .phead.pic::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(6,6,6,.2),rgba(6,6,6,.62) 42%,rgba(6,6,6,.92)),radial-gradient(90% 70% at 0% 100%,rgba(6,6,6,.6),transparent 70%)}
 .phead.pic .btn.ghost,.phead.pic .pill-label{backdrop-filter:blur(10px)}
@@ -235,6 +236,8 @@ textarea.tall{min-height:220px}
 /* ---------- the stage (cinematic hero) ---------- */
 .stage{position:relative;overflow:hidden;border-radius:28px;border:1px solid rgba(255,255,255,.08);min-height:clamp(460px,64vh,640px);display:grid;place-items:center;text-align:center;padding:56px 24px;background:#080808;color:#f5f5f5;isolation:isolate;
   --ink:#f5f5f5;--sec:#b3b3b3;--mute:#8a8a8a;--line2:rgba(255,255,255,.16);--tint:rgba(255,255,255,.05);--track:rgba(255,255,255,.08);--card:#111;--bg:#080808}
+/* Safari doesn't clip blurred layers to a rounded corner with overflow alone; clip-path does. */
+.stage{clip-path:inset(0 round 28px)}
 .stage::after{opacity:.12;z-index:1}
 .stage::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(120% 80% at 50% 120%,rgba(0,0,0,.65),transparent 60%),radial-gradient(70% 60% at 50% 50%,transparent,rgba(0,0,0,.5))}
 .stage-bg{position:absolute;inset:-20%;z-index:0;filter:blur(60px) saturate(1.2)}
@@ -341,6 +344,7 @@ textarea.tall{min-height:220px}
   background:radial-gradient(60% 70% at 20% 20%,color-mix(in srgb,var(--x,var(--accent)) 85%,transparent),transparent 70%),radial-gradient(60% 70% at 85% 80%,color-mix(in srgb,var(--accent) 55%,transparent),transparent 70%),radial-gradient(50% 50% at 70% 10%,rgba(255,255,255,.18),transparent 70%),#0b0b0b}
 .cover.photo{background-color:#0b0b0b}
 .cover.photo::before{background:linear-gradient(rgba(0,0,0,.18),rgba(0,0,0,.05) 40%,rgba(0,0,0,.62));filter:none}
+.cover{clip-path:inset(0 round 16px)}
 .cover::after{opacity:.18;z-index:0}
 .cico{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(10px);color:#fff;z-index:1;transition:transform .4s}
 .cico svg{width:24px;height:24px}
@@ -699,8 +703,8 @@ dialog,#mega,.sheet-in,#pl{overscroll-behavior:contain}
   .megagrid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .grid,.grid.side,.grid.yearview{grid-template-columns:minmax(0,1fr)}
   .phead{padding:28px 0 22px}
-  .phead.pic{padding:56px 18px 22px;min-height:230px;margin:10px 0 16px;border-radius:20px}
-  .stage{min-height:auto;padding:44px 18px;border-radius:24px}
+  .phead.pic{padding:56px 18px 22px;min-height:230px;margin:10px 0 16px;border-radius:20px;clip-path:inset(0 round 20px)}
+  .stage{min-height:auto;padding:44px 18px;border-radius:24px;clip-path:inset(0 round 24px)}
   .dashhead{margin-top:40px}
 }
 @media (max-width:640px){
