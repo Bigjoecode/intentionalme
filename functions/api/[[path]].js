@@ -139,6 +139,14 @@ async function push(request, env, url, b) {
   if (request.method === 'GET') return json(env.DB && keys.publicKey && keys.privateKey ? { ready: true, key: keys.publicKey } : { ready: false });
   if (!env.DB || !keys.publicKey || !keys.privateKey) return json({ error: 'not-set-up' }, 503);
   if (request.headers.get('origin') !== url.origin) return json({ error: 'bad-origin' }, 403);
+  if (request.method === 'POST' && b === 'log') {
+    // Where turning on reminders stopped on someone's device. No endpoint or anything personal is sent.
+    let r = {};
+    try { r = JSON.parse((await request.text()).slice(0, 1000)); } catch { /* ignore */ }
+    const pick = (v, n) => String(v ?? '').replace(/[^\w .:/()'-]/g, '').slice(0, n);
+    console.log('push-problem', JSON.stringify({ stage: pick(r.stage, 20), text: pick(r.text, 200), status: pick(r.status, 10), perm: pick(r.perm, 12), standalone: !!r.standalone, android: pick(r.android, 8), chrome: pick(r.chrome, 4), ios: pick(r.ios, 4) }));
+    return json({ ok: true });
+  }
   const db = env.DB;
   await (pushReady ||= db.prepare(PUSH_TABLE).run().catch(e => { pushReady = null; throw e; }));
   let body;
@@ -153,6 +161,7 @@ async function push(request, env, url, b) {
     const sub = await db.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE endpoint = ?').bind(body.endpoint).first();
     if (!sub) return json({ error: 'not-found' }, 404);
     const status = await sendPush(sub, { ...message(0, 0), title: 'Reminders are on', body: 'This is how your daily reminders will look. Make today count!' }, keys, env.VAPID_SUBJECT || url.origin, 600);
+    if (status >= 300) console.log('push-test-failed', status, new URL(sub.endpoint).hostname);
     if (status === 404 || status === 410) await db.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(sub.endpoint).run();
     return status < 300 ? json({ ok: true }) : json({ error: 'push-failed', status }, 502);
   }
