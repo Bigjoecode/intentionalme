@@ -631,7 +631,8 @@ function remindCard() {
     checking: '<p class="sm mute">Checking this device…</p>',
     on: `<p class="pstat on"><i></i>Reminders are on for this device.</p><div class="row">${btn('push-test', 'Send a test', 'bell')}${btn('push-off', 'Turn off', '', 'ghost')}</div>`,
     off: `<div class="row">${btn('push-on', 'Turn on reminders', 'bell', 'main')}</div><p class="sm mute">Your phone will ask for permission. You can turn them off any time.</p>`,
-    blocked: '<p class="pstat"><i></i>Notifications are blocked for Intentional ME.</p><p class="sm mute">Allow notifications for this app in your browser or phone settings, then come back here.</p>',
+    ask: `<p class="pstat"><i></i>Your browser didn’t ask for permission.</p>${allowHelp()}<div class="row">${btn('push-on', 'Try again', 'bell', 'main')}</div>`,
+    blocked: `<p class="pstat"><i></i>Notifications are blocked for Intentional ME.</p>${allowHelp()}<div class="row">${btn('push-on', 'Try again', 'bell')}</div>`,
     install: '<p class="pstat"><i></i>Add the app to your Home Screen first.</p><p class="sm mute">On iPhone and iPad, reminders only work in the installed app. In Safari, tap Share, then “Add to Home Screen”. Open Intentional ME from there and turn reminders on here.</p>',
     unsupported: '<p class="sm mute">This browser can’t show reminders. Try Chrome, Edge, Firefox or Safari, or add them to your calendar below.</p>',
     unavailable: '<p class="sm mute">Reminders aren’t available right now. You can still add them to your calendar below.</p>',
@@ -639,6 +640,13 @@ function remindCard() {
   }[st] || '';
   return card('Daily reminders', `<p class="sm">A gentle nudge each morning and evening, even when the app is closed.</p><div class="reminds">${rows}</div>${say}
     <div class="between cal-alt"><span class="sm mute">${on ? 'Prefer your calendar too?' : 'Or use your phone’s calendar. Works offline.'}</span>${btn('calendar', 'Add to my calendar', 'planner', 'ghost')}</div>`, 'glow');
+}
+// How to allow notifications by hand, for the phone in use.
+function allowHelp() {
+  const steps = Push.android
+    ? ['Tap the lock or settings icon to the left of the web address.', 'Open <b>Permissions</b> (or <b>Site settings</b>) and set <b>Notifications</b> to <b>Allow</b>.', 'Check that Chrome itself may notify you: Android <b>Settings → Apps → Chrome → Notifications</b>.', 'Come back and tap <b>Try again</b>. Installing the app from Chrome’s menu also helps.']
+    : ['Click the icon to the left of the web address.', 'Set <b>Notifications</b> to <b>Allow</b>.', 'Come back and tap <b>Try again</b>.'];
+  return `<ol class="steps-help sm">${steps.map(x => `<li>${x}</li>`).join('')}</ol><p class="sm mute">Browser permission: ${esc(Push.permission())}</p>`;
 }
 function installCard() {
   if (Push.installed()) return card('Installed', '<p class="pstat on"><i></i>You’re using the installed app.</p><p class="sm mute">It opens from your home screen like any app, and works offline.</p>');
@@ -1365,7 +1373,12 @@ const ACT = {
     });
   },
   'push-on'() {
-    Push.on(remindTimes()).then(ok => { if (ok) { toast('Daily reminders are on.'); markNudge('push'); } else if (Push.state === 'blocked') toast('Notifications are blocked. Allow them in your settings to get reminders.'); })
+    Push.on(remindTimes()).then(ok => {
+      if (ok) { toast('Daily reminders are on.'); markNudge('push'); return; }
+      if (route()[0] !== 'settings') location.hash = 'settings';
+      toast(Push.state === 'blocked' ? 'Notifications are blocked. Follow the steps under Daily reminders to allow them.' : 'Your browser didn’t ask for permission. Follow the steps under Daily reminders.');
+      setTimeout(() => $('.reminds')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 150);
+    })
       .catch(() => toast('Couldn’t turn on reminders. Please check your connection and try again.'));
   },
   'push-off'() { Push.off().then(() => toast('Reminders are off for this device.')); },
@@ -1476,7 +1489,10 @@ const ACT = {
     if (navigator.onLine) Sync.signIn(); else toast('You’re offline. Your planner is saved on this device, and you can sign in later.');
   },
   'set-skip'() { grab(); finishSetup(); },
-  'set-back'() { grab(); step--; drawSetup(true); },
+  'set-back'() { grab(); step--; if (step) drawSetup(true); else drawIntro(true); },
+  'intro-next'() { introTo(introAt + 1); },
+  'intro-go'(d) { introTo(+d.n); },
+  'intro-skip'() { introTo(SLIDES.length - 1); },
   'set-chip'(d) { const l = draft[d.k]; draft[d.k] = l.includes(d.v) ? l.filter(x => x !== d.v) : [...l, d.v]; drawSetup(); document.querySelector(`#setup [data-v="${CSS.escape(d.v)}"]`)?.focus(); },
   'set-own'(d) { const v = $('#own').value.trim(); if (v && !draft[d.k].includes(v)) draft[d.k].push(v); drawSetup(); $('#own').focus(); },
 };
@@ -1600,6 +1616,7 @@ function grab() {
   document.querySelectorAll('#setup [data-g]').forEach(e => { draft.goalText[e.dataset.g] = e.value.trim(); });
 }
 function drawSetup(move) {
+  if (!step) return drawIntro();
   const y = draft.year;
   const input = (at, l, ph, v) => `<label class="field"><span>${l}</span><input ${at} maxlength="120" placeholder="${ph}" value="${esc(v)}"></label>`;
   const chips = (k, all) => `<div class="filters">${[...new Set([...all, ...draft[k]])].map(v => `<button type="button" class="chip" data-act="set-chip" data-k="${k}" data-v="${esc(v)}" aria-pressed="${draft[k].includes(v)}">${esc(v)}</button>`).join('')}</div>
@@ -1621,6 +1638,57 @@ function drawSetup(move) {
     <div class="between">${step ? btn('set-back', 'Back') : btn('sample', 'Just look around first')}<button class="btn main">${step ? step === LAST ? last ? 'Save my planner with Google' : 'Open my planner' : 'Next' : `Let’s make ${y} count!`}</button></div>${last ? `<p class="sm" style="margin-top:26px">Signing in keeps your planner safe if you lose this device or clear your browser. ${link('set-skip', 'Not now')}</p>` : ''}${!step && offer ? `<p class="sm" style="margin-top:26px">Already have a planner? ${link('signin', 'Sign in with Google')}</p>` : ''}</form>`;
   if (move) { hideToast(); $('#setup').scrollTop = 0; $('#setup').querySelector('input,textarea')?.focus(); }
 }
+/* ---------- the welcome screens: swipe through, like a phone app ---------- */
+const SLIDES = [
+  ['hello', y => `${y} is your year<br>to <em>become</em>.`, 'Your personal space to dream, plan, grow and reflect. This app belongs to you.'],
+  ['vision', () => 'Know what<br><em>you want</em>.', 'Build a vision board with your own pictures and words, and set the goals that matter most.'],
+  ['planning', () => 'Decide how<br>to <em>get there</em>.', 'Plan your year, month and week. Break big goals into small steps and keep your priorities clear.'],
+  ['living', () => 'Live it<br><em>every day</em>.', 'Set a daily intention, tick your habits, pray, read and speak life over your day.'],
+  ['reflection', () => 'See how far<br><em>you’ve come</em>.', 'Journal, review each month and celebrate your wins. Your whole year, in one place.'],
+];
+const ART = {
+  hello: () => '<div class="art art-hello"><i class="orb"></i><i class="orb"></i><i class="orb"></i><img src="icons/splash.webp" alt="" width="148" height="148"></div>',
+  vision: () => `<div class="art art-vision">${['Peace', 'Health', 'Family', 'Faith', 'Growth', 'Joy'].map((w, i) => `<span style="--i:${i}">${w}</span>`).join('')}</div>`,
+  planning: () => `<div class="art art-plan"><div class="mini-cal">${'MTWTFSS'.split('').map(d => `<b>${d}</b>`).join('')}${Array.from({ length: 28 }, (_, i) => `<i class="${[3, 8, 12, 19, 24].includes(i) ? 'mc-ev' : ''}${i === 16 ? ' mc-now' : ''}" style="--i:${i}"></i>`).join('')}</div>
+    <div class="mini-ring"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="a" cx="40" cy="40" r="32" pathLength="100"/><circle class="z" cx="40" cy="40" r="32" pathLength="100"/></svg><b>72%</b><small>Read 20 books</small></div></div>`,
+  living: () => `<div class="art art-live">${['Prayer and Bible time', 'Exercise', 'Read for 20 minutes', 'Plan tomorrow'].map((h, i) => `<p style="--i:${i}"><span class="tick"></span>${h}</p>`).join('')}<em class="streak">12-day streak</em></div>`,
+  reflection: () => `<div class="art art-reflect"><div class="hm">${Array.from({ length: 84 }, (_, i) => `<i style="--p:${[8, 30, 55, 80, 100][(i * 37 + (i >> 2) * 11) % 5]}%;--i:${i}"></i>`).join('')}</div>
+    <div class="wins-row"><span><b>86%</b>habits kept</span><span><b>12</b>wins logged</span><span><b>52</b>weeks planned</span></div></div>`,
+};
+let introAt = -1;
+function drawIntro(back) {
+  const y = draft.year, offer = Sync.me.ready && !Sync.me.user, n = SLIDES.length;
+  paint(draft.theme, draft.look);
+  $('#setup').innerHTML = `<form class="setup intro" data-form="setup" aria-roledescription="carousel" aria-label="Welcome to Intentional ME">
+    <div class="intro-top"><span class="brandline"><img src="icons/icon-192.png" alt="" width="34" height="34"><span><b>INTENTIONAL ME</b><small>${EDITION} Edition</small></span></span>${link('intro-skip', 'Skip')}</div>
+    <div class="slides" id="slides">${SLIDES.map(([k, t, sub], i) => `<section class="slide x-${k}" aria-roledescription="slide" aria-label="${i + 1} of ${n}">${ART[k]()}<div class="slide-copy"><h1>${t(y)}</h1><p class="lead">${sub}</p></div></section>`).join('')}</div>
+    <div class="intro-foot">
+      <div class="dots">${SLIDES.map((_, i) => `<button type="button" class="dot" data-act="intro-go" data-n="${i}" aria-label="Go to screen ${i + 1}"></button>`).join('')}</div>
+      <div class="intro-next">${btn('intro-next', 'Next', 'arrow', 'main')}</div>
+      <div class="intro-go"><button class="btn main">Let’s make ${y} count!</button>${btn('sample', 'Just look around first', '', 'ghost')}${offer ? `<p class="sm">Already have a planner? ${link('signin', 'Sign in with Google')}</p>` : ''}</div>
+    </div></form>`;
+  const el = $('#slides');
+  if (back) el.scrollLeft = el.scrollWidth;
+  introAt = -1;
+  introSync();
+}
+// Marks the screen in view, so its picture plays and the dots and buttons follow.
+function introSync() {
+  const el = $('#slides');
+  if (!el) return;
+  const i = Math.max(0, Math.min(SLIDES.length - 1, Math.round(el.scrollLeft / Math.max(1, el.clientWidth))));
+  if (i === introAt) return;
+  introAt = i;
+  const ready = !document.body.classList.contains('launching');
+  el.querySelectorAll('.slide').forEach((x, n) => { x.classList.toggle('on', ready && n === i); x.setAttribute('aria-hidden', n !== i); });
+  $('#setup .intro').classList.toggle('at-last', i === SLIDES.length - 1);
+  document.querySelectorAll('#setup .dot').forEach((d, n) => d.setAttribute('aria-current', n === i));
+}
+const introTo = n => { const el = $('#slides'); el?.scrollTo({ left: n * el.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+document.addEventListener('scroll', e => { if (e.target.id === 'slides') introSync(); }, true);
+document.addEventListener('launched', () => { introAt = -1; introSync(); });
+addEventListener('resize', () => { if (introAt >= 0 && $('#slides')) { const n = introAt; $('#slides').scrollLeft = n * $('#slides').clientWidth; } });
+
 function finishSetup() {
   const { goalText, ...s } = draft, old = [mode, S];
   s.habits = s.habits.map(name => ({ id: uid(), name }));
@@ -1728,6 +1796,7 @@ document.addEventListener('input', e => {
   if (d.set) { S[d.set] = d.set === 'verse' ? !!el.value : el.value; save(); if (d.set === 'bible') render(); }
 });
 document.addEventListener('keydown', e => {
+  if ($('#slides') && !$('#setup').hidden && ['ArrowRight', 'ArrowLeft'].includes(e.key) && !e.target.matches('input, textarea')) { e.preventDefault(); return introTo(introAt + (e.key === 'ArrowRight' ? 1 : -1)); }
   if (e.key === 'Enter' && e.target.matches('.top textarea')) { e.preventDefault(); e.target.blur(); return; }
   if (e.target.id === 'pq') {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); palSel = (palSel + (e.key === 'ArrowDown' ? 1 : -1) + palItems.length) % Math.max(1, palItems.length); drawPal(); $('#pl .sel')?.scrollIntoView({ block: 'nearest' }); }
@@ -1794,10 +1863,13 @@ function launch() {
   try { again = sessionStorage.getItem('intentionalme.opened') === '1'; sessionStorage.setItem('intentionalme.opened', '1'); } catch { /* private mode */ }
   if (again) sp.classList.add('quick');
   document.body.classList.add('launching');
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, wait = again || calm ? 350 : 2100;
+  // On a slow connection the animation starts late, so time it from its own start, not from the page load.
+  const run = sp.querySelector('.sp-bar i')?.getAnimations?.()[0], played = run && run.currentTime != null ? +run.currentTime : performance.now();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, wait = again || calm ? 300 : Math.max(300, 2150 - played);
   setTimeout(() => {
     sp.classList.add('out');
     document.body.classList.remove('launching');
-    setTimeout(() => sp.remove(), 700);
-  }, Math.max(0, wait - performance.now()));
+    document.dispatchEvent(new Event('launched'));
+    setTimeout(() => sp.remove(), 800);
+  }, wait);
 }

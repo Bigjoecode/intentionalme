@@ -72,7 +72,7 @@ Until the keys are set, the settings page offers the calendar file instead.
 - `css/app.css`: styling, with dark (default) and light colour tokens at the top
 - `fonts/`: Onest, used under the SIL Open Font License (`fonts/OFL.txt`)
 - `icons/`: logo and app icons
-- `sw.js`: offline support. Raise the number in `CACHE` if you add or rename files.
+- `sw.js`: offline support. When files change, raise the number in `CACHE` and the `?v=` number on the links in `index.html` together.
 - `_headers`: security headers for Cloudflare Pages
 
 Planners saved by the earlier version load unchanged; new sections start empty.
