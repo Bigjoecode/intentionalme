@@ -411,7 +411,9 @@ const bar = p => `<div class="bar" aria-hidden="true"><i style="width:${p}%"></i
 const ring = (p, label, cls = '') => `<div class="ring ${cls}"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="a" cx="40" cy="40" r="34"/>${p ? `<circle class="z" cx="40" cy="40" r="34" pathLength="100" stroke-dasharray="${p} 100"/>` : ''}</svg><span>${label ?? p + '%'}</span></div>`;
 const xp = p => SECTIONS[p] ? EXPERIENCES.find(e => e[0] === SECTIONS[p][2])[1] : '';
 const head = (t, lead, extra = '', eyebrow = '') => `<header class="phead">${eyebrow ? `<span class="pill-label">${eyebrow}</span>` : ''}<h1 class="display">${t}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}${extra ? `<div class="row">${extra}</div>` : ''}</header>`;
-const sec = (k, lead, extra) => head(`${esc(SECTIONS[k][0])}<span class="dim">, ${esc(SECTIONS[k][1].toLowerCase())}</span>`, lead, extra, xp(k));
+// Lower-cases the first letter only, so “God” and names keep their capitals.
+const lower = s => s && s[0].toLowerCase() + s.slice(1);
+const sec = (k, lead, extra) => head(`${esc(SECTIONS[k][0])}<span class="dim">, ${esc(lower(SECTIONS[k][1]))}</span>`, lead, extra, xp(k));
 const stat = (l, v, s, cls = '') => `<div class="stat ${cls}"><p>${l}</p><div class="num">${v}</div><p>${s || ''}</p></div>`;
 const card = (title, body, cls = '', action = '') => `<article class="card ${cls}">${title ? `<div class="between"><h2>${title}</h2>${action}</div>` : ''}${body}</article>`;
 const empty = t => `<p class="empty">${t}</p>`;
@@ -599,10 +601,12 @@ function tileStat(k) {
   }
   return '';
 }
-// Section cards in the style of a template gallery: a cover, a title and a small category label.
+// Each section's photo (images/sections, Unsplash licence). The vision board shows the person's own first picture.
+const PIC = k => `images/sections/${k}.webp`;
+// Section cards in the style of a template gallery: a photo cover, a title and a small category label.
 function secCard(k) {
-  const [t, s, x] = SECTIONS[k], img = k === 'vision' && S.board.find(b => b.img)?.img;
-  return `<a class="scard x-${x}" href="#${k}" style="--i:${Object.keys(SECTIONS).indexOf(k)}"><span class="cover ${img ? 'photo' : ''}" ${img ? `style="background-image:url(${img})"` : ''}><span class="cico">${ic(k)}</span><span class="cstat">${esc(tileStat(k))}</span></span><span class="smeta"><b>${esc(t)}</b><code>${esc(EXPERIENCES.find(e => e[0] === x)[1])}</code></span><span class="ssub">${esc(s)}</span></a>`;
+  const [t, s, x] = SECTIONS[k], img = (k === 'vision' && S.board.find(b => b.img)?.img) || PIC(k);
+  return `<a class="scard x-${x}" href="#${k}" style="--i:${Object.keys(SECTIONS).indexOf(k)}"><span class="cover photo" style="background-image:url(${img})"><span class="cico">${ic(k)}</span><span class="cstat">${esc(tileStat(k))}</span></span><span class="smeta"><b>${esc(t)}</b><code>${esc(EXPERIENCES.find(e => e[0] === x)[1])}</code></span><span class="ssub">${esc(s)}</span></a>`;
 }
 const secTile = secCard;
 function wordCard(full) {
@@ -629,7 +633,7 @@ function remindCard() {
     <span class="grow"><b>${l}</b><small>${sub}</small></span><input type="time" data-remind="${i}" value="${esc(S.remind[i])}" aria-label="${l} time" ${S.remindOn[i] ? '' : 'disabled'}></div>`).join('');
   const say = {
     checking: '<p class="sm mute">Checking this device…</p>',
-    on: `<p class="pstat on"><i></i>Reminders are on for this device.</p><div class="row">${btn('push-test', 'Send a test', 'bell')}${btn('push-off', 'Turn off', '', 'ghost')}</div>`,
+    on: `<p class="pstat on"><i></i>Reminders are on for this device.</p><div class="row">${btn('push-test', 'Send a test', 'bell')}${btn('push-local', 'Show one now', '', 'ghost')}${btn('push-off', 'Turn off', '', 'ghost')}</div><p class="sm mute">“Send a test” goes through your phone’s push service, like a real reminder. “Show one now” is made on the phone itself.</p>`,
     off: `<div class="row">${btn('push-on', 'Turn on reminders', 'bell', 'main')}</div><p class="sm mute">Your phone will ask for permission. You can turn them off any time.</p>`,
     ask: `<p class="pstat"><i></i>Your browser didn’t ask for permission.</p>${allowHelp()}<div class="row">${btn('push-on', 'Try again', 'bell', 'main')}</div>`,
     blocked: `<p class="pstat"><i></i>Notifications are blocked for Intentional ME.</p>${allowHelp()}<div class="row">${btn('push-on', 'Try again', 'bell')}</div>`,
@@ -638,8 +642,24 @@ function remindCard() {
     unavailable: '<p class="sm mute">Reminders aren’t available right now. You can still add them to your calendar below.</p>',
     offline: '<p class="sm mute">You’re offline. Connect to the internet to turn reminders on.</p>',
   }[st] || '';
-  return card('Daily reminders', `<p class="sm">A gentle nudge each morning and evening, even when the app is closed.</p><div class="reminds">${rows}</div>${say}
+  return card('Daily reminders', `<p class="sm">A gentle nudge each morning and evening, even when the app is closed.</p><div class="reminds">${rows}</div>${say}${pushProblem()}
     <div class="between cal-alt"><span class="sm mute">${on ? 'Prefer your calendar too?' : 'Or use your phone’s calendar. Works offline.'}</span>${btn('calendar', 'Add to my calendar', 'planner', 'ghost')}</div>`, 'glow');
+}
+// Where turning on or testing stopped, in plain words, with the browser's own message for support.
+function pushProblem() {
+  const p = Push.problem;
+  if (!p || p.stage === 'permission') return '';
+  const t = p.text || '', svc = /push service|registration failed|AbortError/i.test(t);
+  const why = {
+    server: 'The app couldn’t reach its server. Check your connection and try again.',
+    worker: 'The app’s background helper hadn’t started yet. Reload the page, wait a few seconds, and try again.',
+    subscribe: svc
+      ? 'Your phone’s push service didn’t answer. On Android this comes from Google Play services: make sure it’s installed and up to date (Play Store → search “Google Play services”), that Chrome is up to date, and that data saver or battery saver isn’t blocking Chrome. Then try again.'
+      : 'Your phone wouldn’t set up reminders for this site. Update Chrome, then try again.',
+    save: 'The app couldn’t save your reminder times. Check your connection and try again.',
+    test: p.status === 'not-found' || p.status === 404 ? 'The server didn’t know this phone. Turn reminders off and on again.' : `The push service refused the message${p.status ? ` (code ${esc(String(p.status))})` : ''}. Turn reminders off and on again.`,
+  }[p.stage] || 'Something went wrong. Try again.';
+  return `<div class="notice push-problem"><p class="sm"><b>Reminders stopped at the “${esc(p.stage)}” step.</b> ${why}</p>${t ? `<p class="sm mute"><code>${esc(t)}</code></p>` : ''}</div>`;
 }
 // How to allow notifications by hand, for the phone in use.
 function allowHelp() {
@@ -687,7 +707,7 @@ const VIEW = {
       <h1 class="display hero-title">${esc(S.name || 'My Space')}<span class="dim">${S.word ? `, living ${esc(S.word.toLowerCase())}.` : '.'}</span></h1>
       <p class="stage-sub">Intentional ME ${EDITION}: your personal companion for purposeful living.</p>
       <div class="stage-chips"><a class="btn glass" href="#settings">${ic('settings')}My settings</a><a class="btn glass" href="#home">${ic('home')}My dashboard</a>${u ? '' : Sync.me.ready && mode === 'own' ? btn('signin', 'Sign in with Google', '', 'main') : ''}</div></div></section>
-      ${EXPERIENCES.map(([k, name, lead]) => `<section class="exp x-${k}"><div class="exphead"><h2 class="display h2">${name}<span class="dim">, ${lead.toLowerCase()}.</span></h2></div><div class="scards">${Object.keys(SECTIONS).filter(s => SECTIONS[s][2] === k).map(secCard).join('')}</div></section>`).join('')}
+      ${EXPERIENCES.map(([k, name, lead]) => `<section class="exp x-${k}"><div class="exphead"><h2 class="display h2">${name}<span class="dim">, ${lower(lead)}.</span></h2></div><div class="scards">${Object.keys(SECTIONS).filter(s => SECTIONS[s][2] === k).map(secCard).join('')}</div></section>`).join('')}
       ${showing('book') ? `<a class="notice" href="#book"><span>${ic('book')}<span><b>Want someone beside you?</b> Book a session with ${esc(BOOKING.coach)}.</span></span><span class="btn">Book</span></a>` : ''}`;
   },
   vision() {
@@ -1019,6 +1039,9 @@ function render() {
   main.classList.toggle('enter', moved);
   main.dataset.page = p;
   main.dataset.sub = sub || '';
+  // Section pages open on their photo. A full address: inside a CSS variable a relative one would be read from css/.
+  const ph = SECTIONS[p] && main.querySelector('.phead');
+  if (ph) { ph.classList.add('pic'); ph.style.setProperty('--pic', `url("${new URL(PIC(p), location.href).href}")`); }
   if (p === 'time' && sub === 'priorities') drawTasks();
   main.querySelectorAll('.top textarea').forEach(fit);
   const inSection = SECTIONS[p] && !TABS.some(t => t[0] === p);
@@ -1379,10 +1402,15 @@ const ACT = {
       toast(Push.state === 'blocked' ? 'Notifications are blocked. Follow the steps under Daily reminders to allow them.' : 'Your browser didn’t ask for permission. Follow the steps under Daily reminders.');
       setTimeout(() => $('.reminds')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 150);
     })
-      .catch(() => toast('Couldn’t turn on reminders. Please check your connection and try again.'));
+      .catch(() => {
+        if (route()[0] !== 'settings') location.hash = 'settings';
+        toast('Reminders couldn’t be turned on. The reason is under Daily reminders.');
+        setTimeout(() => $('.reminds')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 150);
+      });
   },
+  'push-local'() { Push.local().then(() => toast('Shown. If nothing appeared, this phone is hiding Chrome’s notifications.'), () => toast('This phone wouldn’t show a notification. Check that notifications are allowed for Chrome.')); },
   'push-off'() { Push.off().then(() => toast('Reminders are off for this device.')); },
-  'push-test'() { Push.test().then(() => toast('Test sent. It should arrive in a few seconds.'), () => toast('The test didn’t send. Try turning reminders off and on again.')); },
+  'push-test'() { Push.test().then(() => toast('Test sent. It should arrive in a few seconds. If it doesn’t, tap “Show one now”.'), () => toast('The test didn’t send. The reason is under Daily reminders.')); },
   'remind-on'(d) {
     S.remindOn[d.n] = !S.remindOn[d.n];
     save(); render();
