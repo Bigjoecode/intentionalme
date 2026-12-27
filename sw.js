@@ -1,6 +1,6 @@
 // Network first, so updates arrive straight away; the cache is only used offline.
-const CACHE = 'intentional-me-v3';
-const FILES = ['./', 'css/app.css', 'js/data.js', 'js/sync.js', 'js/app.js', 'privacy.html', 'manifest.webmanifest', 'icons/emblem.webp', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'intentional-me-v5';
+const FILES = ['./', 'css/app.css', 'js/data.js', 'js/sync.js', 'js/app.js', 'privacy.html', 'manifest.webmanifest', 'fonts/onest.woff2', 'icons/emblem.webp', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
