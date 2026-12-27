@@ -4,9 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'">
-<title>Intentional ME</title>
-<meta name="description" content="A private planner for your goals, habits, money and days. Become the best version of you.">
-<meta name="theme-color" content="#000000">
+<title>Intentional ME 2027</title>
+<meta name="description" content="Intentional ME 2027: your personal companion for purposeful living. Dream, plan, grow, reflect and track your progress all year.">
+<meta name="theme-color" content="#060606">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -14,13 +16,16 @@
 </head>
 <body>
 <div id="app">
-  <header class="topbar"><a class="brand" href="#home"><img src="icons/icon-192.png" alt="" width="38" height="38">Intentional ME</a></header>
-  <aside id="side">
-    <a class="brand" href="#home"><img src="icons/emblem.webp" alt="Intentional ME. Become the best version of you" width="168" height="168"></a>
-    <p class="tag">Premium coaching</p>
-    <nav id="nav" aria-label="Main"></nav>
-    <p class="where"><i></i><span id="where"></span></p>
-  </aside>
+  <header id="top">
+    <a class="brand" href="#home" aria-label="Intentional ME 2027, home"><img src="icons/icon-192.png" alt="" width="30" height="30"><span>intentional<b>me</b></span><em>2027</em></a>
+    <div class="center">
+      <button type="button" class="pills search" data-act="palette" aria-label="Search and quick add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20 20l-4-4"/></svg><kbd>/</kbd></button>
+      <nav id="nav" class="pills" aria-label="Main"></nav>
+      <div class="pills"><button type="button" id="megabtn" data-act="mega" aria-expanded="false" aria-controls="mega">Sections<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>
+    </div>
+    <div class="right"><span id="where" class="where" role="status"></span><a id="me" class="me" href="#space" aria-label="My Space"></a></div>
+  </header>
+  <div id="mega" hidden></div>
   <main id="main" tabindex="-1"></main>
   <nav id="tabs" aria-label="Quick"></nav>
 </div>

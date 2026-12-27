@@ -11,6 +11,7 @@ const today = () => iso(new Date());
 const monday = s => plus(s, -((day(s).getDay() + 6) % 7));
 const fdate = (s, o) => day(s).toLocaleDateString('en-GB', o || { day: 'numeric', month: 'short' });
 const LONG = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+const MONTH = { month: 'long', year: 'numeric' };
 const pct = (a, b) => b > 0 ? Math.max(0, Math.min(100, Math.round(a / b * 100))) : 0;
 const num = n => Number(n).toLocaleString('en', { maximumFractionDigits: 2 });
 const sum = a => a.reduce((t, x) => t + x.amount, 0);
@@ -20,30 +21,113 @@ const symbol = c => {
 };
 const cash = n => { const s = symbol(S.currency); return (n < 0 ? '−' : '') + s + (s.length > 2 ? ' ' : '') + num(Math.abs(n)); };
 const clock = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${pad(m)} ${h < 12 ? 'am' : 'pm'}`; };
+const epochDay = d => Math.round(day(d) / 864e5);
+const daily = (list, salt = 0) => list.length ? list[((epochDay(today()) + salt) % list.length + list.length) % list.length] : null;
+const yearDay = d => Math.round((day(d) - new Date(day(d).getFullYear(), 0, 1)) / 864e5);
+const shiftMonth = (m, n) => { const x = day(m + '-01'); x.setMonth(x.getMonth() + n); return iso(x).slice(0, 7); };
+const daysIn = m => new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
 
 const ICON = {
   home: 'M3 11 12 3l9 8M5 9.5V21h5v-6h4v6h5V9.5',
-  today: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5',
-  tasks: 'M20 12v8H4V4h12M8 11l4 4 9-10',
-  week: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
-  goals: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10M12 11.5v1',
-  habits: 'M12 20S4 15 4 9a4 4 0 0 1 8-1.5A4 4 0 0 1 20 9c0 6-8 11-8 11z',
-  money: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M15 9c-1-2-6-2-6 .5s6 1.5 6 4.500-5 2.500-6 .5M12 6v12',
+  planner: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h2M14 14h2M8 17h2',
   vision: 'M4 4h16v16H4zM4 17l5-5 4 4 3-3 4 4M15 8.5v.1',
-  roadmap: 'M5 21V4h14l-3 4.500 3 4.500H5',
-  reviews: 'M4 20l1-5L16 4l4 4L9 19z',
-  ideas: 'M9 18h6M10 21h4M8.500 15a6.500 6.500 0 1 1 7 0v3h-7z',
+  goals: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10M12 11.5v1',
+  today: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5',
+  spirit: 'M12 3v18M7 8h10',
+  growth: 'M12 21v-8M12 13c0-4 3-6 7-6 0 4-3 6-7 6zM12 13c0-3-2-5-6-5 0 3 2 5 6 5z',
+  wellness: 'M12 20S4 15 4 9a4 4 0 0 1 8-1.5A4 4 0 0 1 20 9c0 6-8 11-8 11zM7 11h2.5l1.5-2.5 2 5 1.5-2.5H17',
+  money: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M15 9c-1-2-6-2-6 .5s6 1.5 6 4.5-5 2.5-6 .5M12 6v12',
+  time: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2',
+  journal: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6',
+  affirm: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 3v3M17.5 4.5h3',
+  progress: 'M4 20h16M7 16v-4M12 16V8M17 16V5',
+  word: 'M3 18 7.5 6 12 18M4.8 14h5.4M17.5 11a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M20 11v7',
+  reading: 'M12 6c-2-1.5-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5c-3-.5-6 0-8 1.5zM12 6v14.5',
+  boundaries: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  wins: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M9.5 17h5',
+  reset: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4',
+  ideas: 'M9 18h6M10 21h4M8.5 15a6.5 6.5 0 1 1 7 0v3h-7z',
+  space: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21c1-4 4.5-6 8-6s7 2 8 6',
   book: 'M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12h5',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  tasks: 'M20 12v8H4V4h12M8 11l4 4 9-10',
+  pen: 'M4 20l1-5L16 4l4 4L9 19z',
   plus: 'M12 5v14M5 12h14',
-  check: 'M5 12.500l4.500 4.500L19 7.500',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
   camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
   left: 'M15 5l-7 7 7 7',
   right: 'M9 5l7 7-7 7',
-  more: 'M4 7h16M4 12h16M4 17h16',
+  up: 'M5 15l7-7 7 7',
+  down: 'M5 9l7 7 7-7',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  speak: 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11',
+  print: 'M7 9V4h10v5M7 17H4v-8h16v8h-3M7 14h10v6H7z',
+  arrow: 'M5 12h14M13 6l6 6-6 6',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20 20l-4-4',
 };
 const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
-const PAGES = { home: 'Home', today: 'Today', tasks: 'To-do list', week: 'This week', goals: 'Goals', habits: 'Habits', money: 'Money', vision: 'Vision board', roadmap: 'Year roadmap', reviews: 'Reviews', ideas: 'Idea parking lot', book: 'Book a session', settings: 'My settings' };
+
+// The 18 sections, grouped into the five experiences. [title, subtitle, experience]
+const SECTIONS = {
+  planner: ['My 2027 Planner', 'Plan my year', 'planning'],
+  vision: ['My Vision Board', 'Visualise my dreams', 'vision'],
+  goals: ['My Goals', 'Set and track goals', 'vision'],
+  today: ['Daily Intentions', 'Plan my day', 'living'],
+  spirit: ['My Spiritual Growth', 'Grow in God', 'growth'],
+  growth: ['Personal Growth', 'Develop myself', 'growth'],
+  wellness: ['Health & Wellness', 'Care for myself', 'living'],
+  money: ['Financial Goals', 'Manage my finances', 'planning'],
+  time: ['Time Management', 'Manage my priorities', 'planning'],
+  journal: ['My Journal', 'Write and reflect', 'reflection'],
+  affirm: ['Daily Affirmations', 'Speak life', 'living'],
+  progress: ['My Progress', 'Track my growth', 'reflection'],
+  word: ['Word of the Day', 'Learn and think', 'growth'],
+  reading: ['My Reading Corner', 'Books for the year', 'growth'],
+  boundaries: ['Boundaries & Priorities', 'Protect what matters', 'vision'],
+  wins: ['My Achievements', 'Celebrate my wins', 'reflection'],
+  reset: ['Monthly Reset', 'Begin each month well', 'planning'],
+  ideas: ['Idea Parking Lot', 'Park it for later', 'planning'],
+};
+SECTIONS.planner[0] = `My ${EDITION} Planner`;
+const DEFAULT_TILES = Object.keys(SECTIONS).slice(0, 12);
+const EXPERIENCES = [['vision', 'Vision', 'Know what you want'], ['planning', 'Planning', 'Decide how to achieve it'], ['growth', 'Growth', 'Develop yourself'], ['living', 'Living', 'Practise intentional daily habits'], ['reflection', 'Reflection', 'Measure your progress']];
+const TABS = [['home', 'Home'], ['vision', 'Vision'], ['goals', 'Goals'], ['planner', 'Planner'], ['space', 'My Space']];
+const PAGES = { home: 'Home', space: 'My Space', settings: 'My settings', book: 'Book a session', ...Object.fromEntries(Object.entries(SECTIONS).map(([k, v]) => [k, v[0]])) };
+// Addresses from the earlier version still work.
+const ALIAS = { week: 'planner/week', roadmap: 'planner/seasons', habits: 'time/habits', tasks: 'time/priorities', reviews: 'progress/reviews' };
+const GOAL_KINDS = ['Personal', 'Spiritual', 'Financial', 'Career', 'Family', 'Health'];
+const WIN_KINDS = [['milestone', 'Milestone'], ['goal', 'Goal completed'], ['skill', 'New skill'], ['breakthrough', 'Breakthrough'], ['proud', 'Proud moment']];
+const MOODS = [['1', '😞'], ['2', '😕'], ['3', '😐'], ['4', '🙂'], ['5', '😄']];
+// Home widgets: [name, description, icon, page it opens, sizes it allows]. s = 1 column, m = 2, l = full width.
+const WIDGETS = {
+  today3: ['Top three', 'Today’s three priorities', 'today', 'today', ['m', 'l']],
+  todo: ['To-do today', 'Tasks due today, with quick add', 'tasks', 'time/priorities', ['m', 'l']],
+  habits: ['Habits', 'Tick off today’s habits', 'wellness', 'time/habits', ['m', 'l']],
+  timeline: ['Day timeline', 'Your timetable, with a now marker', 'time', 'time', ['m', 'l']],
+  focus: ['Focus timer', '25-minute focus sessions', 'time', 'time', ['s', 'm']],
+  countdown: ['Year progress', `How far into ${EDITION} you are`, 'planner', 'planner', ['s', 'm']],
+  water: ['Water', 'Glasses of water today', 'wellness', 'wellness', ['s']],
+  bible: ['Bible reading', 'Today’s chapter and streak', 'spirit', 'spirit', ['s', 'm']],
+  goals: ['Goals', 'Progress rings for your goals', 'goals', 'goals', ['m', 'l']],
+  vision: ['Vision board', 'Your dreams in pictures', 'vision', 'vision', ['m', 'l']],
+  calendar: ['Calendar', 'This month and the dates ahead', 'planner', 'planner/month', ['m', 'l']],
+  word: ['Word of the day', 'A new word, every day', 'word', 'word', ['s', 'm']],
+  thought: ['Thought for the day', 'A short daily push', 'affirm', 'word', ['s', 'm']],
+  verse: ['Verse of the day', 'Scripture for today', 'spirit', 'spirit', ['s', 'm']],
+  affirm: ['Affirmation', 'Today’s declaration', 'affirm', 'affirm', ['m', 'l']],
+  mood: ['Mood', 'How your week has felt', 'journal', 'journal', ['s', 'm']],
+  journal: ['Quick journal', 'A line about today', 'journal', 'journal', ['m', 'l']],
+  money: ['Money this month', 'In, out and left over', 'money', 'money', ['s', 'm']],
+  selfcare: ['Self-care', 'Today’s self-care list', 'wellness', 'wellness', ['s', 'm']],
+  wins: ['Achievements', 'Your latest wins', 'wins', 'wins', ['s', 'm']],
+  reminder: ['Daily reminder', 'Busy is not productive', 'affirm', 'affirm', ['m', 'l']],
+  heatmap: ['Habit heatmap', 'A year of habits at a glance', 'progress', 'progress', ['l']],
+  shortcuts: ['Sections', 'Shortcuts to your sections', 'home', 'space/dashboard', ['l']],
+};
+const DEFAULT_WIDGETS = [['today3', 'm'], ['habits', 'm'], ['shortcuts', 'l'], ['countdown', 's'], ['focus', 's'], ['water', 's'], ['bible', 's'], ['timeline', 'm'], ['goals', 'm'], ['vision', 'm'], ['calendar', 'm'], ['word', 'm'], ['mood', 's'], ['money', 's'], ['heatmap', 'l']];
+const defaultWidgets = () => DEFAULT_WIDGETS.map(([k, size], i) => ({ id: 'w' + i, k, size }));
+const FOCUS = { focus: 25 * 60, break: 5 * 60 };
+const WATER = 8;
 
 /* ---------- state ---------- */
 // Sample data has its own key, so exploring can never overwrite a real planner.
@@ -55,13 +139,18 @@ function guessCurrency() {
   return known[z] || (z.startsWith('Europe/') ? 'EUR' : 'USD');
 }
 function blank() {
-  const d = new Date();
   return {
-    v: 1, name: '', photo: '', word: '', vision: '', year: d.getFullYear() + (d.getMonth() >= 9 ? 1 : 0),
-    currency: guessCurrency(), theme: 'brand', verse: true, areas: [], habits: [], habitLog: {},
+    v: 1, name: '', photo: '', word: '', vision: '', year: EDITION,
+    currency: guessCurrency(), theme: 'layers', look: 'dark', verse: true, areas: [], habits: [], habitLog: {},
     rhythm: RHYTHM.map(([time, text]) => ({ id: uid(), time, text })),
-    tasks: [], top3: {}, days: {}, focus: {}, goals: [], money: [], moneyGoal: null, board: [], roadmap: {}, reviews: [], ideas: [],
+    tasks: [], top3: {}, days: {}, focus: {}, goals: [], money: [], moneyGoal: null, budget: {}, board: [], roadmap: {}, reviews: [], ideas: [],
     lastBackup: '', remind: ['06:30', '21:00'],
+    // Added in the 2027 edition. Starter lists use fixed ids so two devices never duplicate them.
+    tiles: [...DEFAULT_TILES], journal: {}, affirm: AFFIRMATIONS.map((text, i) => ({ id: 'a' + i, text })), said: {},
+    prayers: [], bible: 'proverbs', readLog: [], scriptures: [], growth: [], books: [],
+    selfcare: SELFCARE.map((name, i) => ({ id: 's' + i, name })), careLog: {}, appts: [],
+    bounds: { attention: '', stop: '', distract: '', limits: '' }, wins: [], resets: {}, events: [],
+    widgets: defaultWidgets(), water: {}, sessions: {},
   };
 }
 function sample() {
@@ -70,35 +159,53 @@ function sample() {
   const goal = (title, area, why, x) => ({ id: uid(), title, area, why, by: `${s.year}-12-31`, target: 0, unit: '', now: 0, steps: [], ...x });
   Object.assign(s, {
     name: 'Ada', word: 'Intentional', vision: 'A calm, focused year: healthy, present at home and proud of my work.', currency: 'NGN',
-    areas: ['Faith', 'Family', 'Health', 'Business', 'Money', 'Learning'],
+    areas: ['Personal', 'Spiritual', 'Family', 'Health', 'Career', 'Financial'],
     habits: ['Prayer and Bible time', 'Exercise', 'Read for 20 minutes', 'Phone-free first hour', 'Plan tomorrow'].map(name => ({ id: uid(), name })),
     tasks: [
-      task('Finish the design course lesson', 'Learning', -1, 'medium'),
-      task('Send quote to the bakery client', 'Business', 0, 'high'),
+      task('Finish the design course lesson', 'Personal', -1, 'medium'),
+      task('Send quote to the bakery client', 'Career', 0, 'high'),
       task('Book an eye test', 'Health', 0, 'low'),
       task('Evening walk', 'Health', 0, 'low', { repeat: 'daily' }),
       task('Call Dad', 'Family', 0, 'medium', { status: 'done', doneAt: t }),
-      task('Prepare small group notes', 'Faith', 1, 'medium'),
-      task('Renew the car papers', 'Money', 2, 'high'),
-      task('Plan next month’s content', 'Business', 3, 'medium'),
-      task('Budget chat at home', 'Money', 4, 'medium'),
+      task('Prepare small group notes', 'Spiritual', 1, 'medium'),
+      task('Renew the car papers', 'Financial', 2, 'high'),
+      task('Plan next month’s content', 'Career', 3, 'medium'),
     ],
     goals: [
-      goal('Build a ₦1,500,000 safety net', 'Money', 'So a surprise never becomes a crisis.', { target: 1500000, now: 525000, unit: 'naira' }),
-      goal('Read 20 books', 'Learning', 'To keep my mind growing.', { target: 20, now: 6, unit: 'books' }),
-      goal('Serve 40 happy clients', 'Business', 'To do work I love full time.', { target: 40, now: 15, unit: 'clients' }),
+      goal('Build a ₦1,500,000 safety net', 'Financial', 'So a surprise never becomes a crisis.', { target: 1500000, now: 525000, unit: 'naira' }),
+      goal('Read 20 books', 'Personal', 'To keep my mind growing.', { target: 20, now: 6, unit: 'books' }),
+      goal('Read the New Testament', 'Spiritual', 'To know God’s word for myself.', { target: 260, now: 84, unit: 'chapters' }),
       goal('Finish a half marathon', 'Health', 'To prove to myself that I can.', { steps: [['Run 5 km', true], ['Run 10 km', true], ['Run 15 km', false], ['Race day', false]].map(([text, done]) => ({ text, done })) }),
+      goal('Weekly date night', 'Family', 'Because we matter.', { target: 52, now: 19, unit: 'dates' }),
     ],
     moneyGoal: { target: 1500000, from: plus(t, -90) },
-    board: [['Work I am proud of', 'bold', ''], ['A home full of laughter', 'soft', ''], ['Two weeks in Zanzibar', 'accent', 'September'], ['Strong, rested and at peace', 'accent', '']].map(([text, bg, caption]) => ({ id: uid(), text, bg, caption, img: '' })),
-    ideas: [{ id: uid(), title: 'Start a podcast', what: '', away: 'Serving 40 clients', status: 'parked', date: plus(t, -5) }],
+    budget: { Food: 100000, Transport: 50000, Fun: 30000 },
+    board: [['Work I am proud of', 'bold', ''], ['A home full of laughter', 'soft', ''], ['Two weeks in Zanzibar', 'accent', 'September'], ['Strong, rested and at peace', 'second', '']].map(([text, bg, caption]) => ({ id: uid(), text, bg, caption, img: '' })),
+    ideas: [{ id: uid(), title: 'Start a podcast', what: '', away: 'Growing my client base', status: 'parked', date: plus(t, -5) }],
     reviews: [{ id: uid(), kind: 'week', period: plus(monday(t), -7), score: 8, a: ['Won a new client and moved four times.', '', '', ''] }],
+    books: [
+      { id: uid(), title: 'Atomic Habits', author: 'James Clear', status: 'done', lesson: 'Make it obvious, easy and satisfying.', end: plus(t, -20) },
+      { id: uid(), title: 'The Ruthless Elimination of Hurry', author: 'John Mark Comer', status: 'reading', lesson: '', end: '' },
+      { id: uid(), title: 'Deep Work', author: 'Cal Newport', status: 'want', lesson: '', end: '' },
+    ],
+    wins: [{ id: uid(), date: plus(t, -10), kind: 'milestone', text: 'Ran my first 10 km' }, { id: uid(), date: plus(t, -3), kind: 'proud', text: 'Said no to a project that didn’t fit' }],
+    prayers: [{ id: uid(), date: plus(t, -2), kind: 'request', text: 'Wisdom for the new contract', answered: '' }, { id: uid(), date: plus(t, -1), kind: 'journal', text: 'Thank you for strength this week.', answered: '' }],
+    growth: [{ id: uid(), kind: 'skill', title: 'Public speaking', note: 'Toastmasters on Tuesdays', done: false, date: t }, { id: uid(), kind: 'challenge', title: '30 days without social media before noon', note: '', done: false, date: t }, { id: uid(), kind: 'lesson', title: 'Busy is not the same as fruitful', note: '', done: false, date: plus(t, -4) }],
+    events: [{ id: uid(), date: `${s.year}-01-01`, title: 'New Year’s Day', note: '' }, { id: uid(), date: plus(t, 9), title: 'Mum’s birthday', note: '' }],
+    appts: [{ id: uid(), date: plus(t, 12), time: '10:00', title: 'Dentist check-up', note: '' }],
+    bounds: { attention: 'My health, my family and my top three goals.', stop: 'Late-night scrolling.', distract: 'Notifications during deep work.', limits: 'No work calls after 7 pm.' },
   });
   s.top3[t] = [{ text: 'Send the quote before noon', done: true }, { text: 'Draft chapter two of my guide', done: false }, { text: 'Gym at 6 pm', done: false }];
+  s.days[t] = { intent: 'Be fully present at dinner tonight.' };
   s.focus[monday(t)] = ['Win two new clients', 'Move three times', 'One screen-free evening'];
+  s.journal[plus(t, -1)] = { text: 'A full day, but a good one. The client call went better than I feared.', thanks: 'Dad’s voice, a quiet morning, fresh mangoes', mood: '4' };
+  ['3', '4', '', '5', '3', '4'].forEach((mood, i) => { if (mood && i !== 5) s.journal[plus(t, -6 + i)] ||= { text: '', thanks: '', mood }; });
+  s.water[t] = 5;
+  s.sessions[t] = 2;
   s.roadmap[s.year] = [['Safety net at ₦600,000', 'Launch the new offer', 'Read 5 books'], ['Reach 25 clients', 'Run 10 km'], ['Family holiday'], [`Plan ${s.year + 1}`]]
     .map((q, i) => ({ name: SEASONS[i], items: q.map((text, j) => ({ id: uid(), text, done: !i && !j })) }));
-  for (let i = 0; i < 24; i++) s.habitLog[plus(t, -i)] = s.habits.filter((h, j) => i === 0 ? j === 0 || j === 3 : (i * 7 + j * 3) % 5 < 3).map(h => h.id);
+  for (let i = 0; i < 160; i++) s.habitLog[plus(t, -i)] = s.habits.filter((h, j) => i === 0 ? j === 0 || j === 3 : (i * 7 + j * 3) % 5 < 3).map(h => h.id);
+  for (let i = 1; i < 9; i++) if (i % 3) s.readLog.push(plus(t, -i));
   const add = (type, amount, cat, note, date) => s.money.push({ id: uid(), type, amount, cat, note, date });
   const on = n => t.slice(0, 8) + pad(Math.min(n, +t.slice(8)));
   add('in', 420000, 'Business income', 'Client projects', on(2));
@@ -109,11 +216,6 @@ function sample() {
   add('out', 35000, 'Transport', 'Fuel', on(7));
   add('out', 140000, SAVING, 'Safety net', on(8));
   add('out', 52000, 'Business costs', 'Software', on(9));
-  for (let i = 1; i < 3; i++) {
-    const d = iso(new Date(+t.slice(0, 4), +t.slice(5, 7) - 1 - i, 5));
-    add('in', 730000 - i * 60000, 'Business income', 'Client projects', d);
-    add('out', 410000 - i * 110000, 'Housing', 'Household', d);
-  }
   return s;
 }
 
@@ -130,23 +232,48 @@ function clean(raw) {
   for (const k in s) if (k !== 'moneyGoal' && typeof raw[k] === typeof s[k] && raw[k] !== null && Array.isArray(raw[k]) === Array.isArray(s[k])) s[k] = raw[k];
   const rows = (k, f) => { s[k] = s[k].filter(obj).map(x => ({ ...x, id: String(x.id || uid()), ...f(x) })); };
   const dict = (k, ok) => { s[k] = Object.fromEntries(Object.entries(s[k]).filter(([, v]) => ok(v))); };
+  const dated = x => ({ date: isDate(x.date) ? x.date : today() });
   s.photo = pic(s.photo);
+  s.theme = { lavender: 'violet', terracotta: 'layers', sunset: 'layers', blush: 'brand' }[s.theme] || s.theme; // palettes renamed in 2027
   s.theme = Object.hasOwn(THEMES, s.theme) ? s.theme : 'brand';
-  s.year = Math.round(n(s.year)) || blank().year;
+  s.look = one(s.look, ['auto', 'light', 'dark'], 'auto');
+  s.bible = Object.hasOwn(PLANS, s.bible) ? s.bible : 'proverbs';
+  s.year = Math.round(n(s.year)) || EDITION;
   if (!/^[A-Z]{3}$/.test(s.currency)) s.currency = 'USD';
   s.areas = s.areas.map(String);
+  s.tiles = [...new Set(s.tiles.filter(k => Object.hasOwn(SECTIONS, k)))];
+  s.readLog = [...new Set(s.readLog.filter(isDate))];
   s.remind = ['06:30', '21:00'].map((d, i) => isTime(s.remind[i]) ? s.remind[i] : d);
   if (!isDate(s.lastBackup)) s.lastBackup = '';
+  s.bounds = Object.fromEntries(['attention', 'stop', 'distract', 'limits'].map(k => [k, typeof s.bounds[k] === 'string' ? s.bounds[k] : '']));
   rows('habits', () => ({}));
+  rows('selfcare', () => ({}));
+  rows('affirm', x => ({ text: String(x.text || '') }));
   rows('rhythm', x => ({ time: isTime(x.time) ? x.time : '09:00' }));
   rows('tasks', x => ({ due: isDate(x.due) ? x.due : '', doneAt: isDate(x.doneAt) ? x.doneAt : '', priority: one(x.priority, ['high', 'medium', 'low'], 'medium'), status: one(x.status, ['todo', 'doing', 'waiting', 'done', 'dropped'], 'todo'), repeat: one(x.repeat, ['none', 'daily', 'weekdays', 'weekly', 'monthly'], 'none') }));
   rows('goals', x => ({ target: n(x.target), now: n(x.now), by: isDate(x.by) ? x.by : '', steps: (Array.isArray(x.steps) ? x.steps : []).filter(obj) }));
   rows('money', x => ({ type: one(x.type, ['in', 'out'], 'out'), amount: n(x.amount), cat: String(x.cat || 'Other'), date: isDate(x.date) ? x.date : today() }));
   rows('board', x => ({ img: pic(x.img) }));
-  rows('reviews', x => ({ kind: one(x.kind, ['week', 'month'], 'week'), score: n(x.score), period: isDate(x.period) ? x.period : today(), a: Array.isArray(x.a) ? x.a : [] }));
+  rows('reviews', x => ({ kind: one(x.kind, ['week', 'month', 'year'], 'week'), score: n(x.score), period: isDate(x.period) ? x.period : today(), a: Array.isArray(x.a) ? x.a : [] }));
   rows('ideas', x => ({ date: isDate(x.date) ? x.date : today() }));
+  rows('prayers', x => ({ ...dated(x), kind: one(x.kind, ['journal', 'request'], 'journal'), answered: isDate(x.answered) ? x.answered : '' }));
+  rows('scriptures', () => ({}));
+  rows('growth', x => ({ ...dated(x), kind: one(x.kind, ['lesson', 'skill', 'challenge'], 'lesson'), done: !!x.done }));
+  rows('books', x => ({ status: one(x.status, ['want', 'reading', 'done'], 'want'), end: isDate(x.end) ? x.end : '' }));
+  rows('appts', x => ({ ...dated(x), time: isTime(x.time) ? x.time : '' }));
+  rows('wins', x => ({ ...dated(x), kind: one(x.kind, WIN_KINDS.map(k => k[0]), 'milestone') }));
+  rows('events', dated);
+  rows('widgets', x => ({ k: Object.hasOwn(WIDGETS, x.k) ? x.k : '', size: one(x.size, ['s', 'm', 'l'], 'm') }));
+  s.widgets = s.widgets.filter(w => w.k);
+  dict('water', v => Number.isInteger(v) && v >= 0);
+  dict('sessions', v => Number.isInteger(v) && v >= 0);
   dict('habitLog', Array.isArray);
+  dict('said', Array.isArray);
+  dict('careLog', Array.isArray);
   dict('days', obj);
+  dict('journal', obj);
+  dict('resets', obj);
+  dict('budget', v => Number.isFinite(+v) && +v > 0);
   dict('focus', Array.isArray);
   dict('top3', v => Array.isArray(v) && v.length === 3 && v.every(obj));
   dict('roadmap', v => Array.isArray(v) && v.length === 4 && v.every(q => obj(q) && Array.isArray(q.items) && q.items.every(obj)));
@@ -197,15 +324,30 @@ const todays = () => S.tasks.filter(t => isOpen(t) ? t.due && t.due <= today() :
 const top3 = d => S.top3[d] || [0, 1, 2].map(() => ({ text: '', done: false }));
 const kept = d => (S.habitLog[d] || []).filter(id => S.habits.some(h => h.id === id)).length;
 const goalPct = g => g.target ? pct(g.now, g.target) : pct(g.steps.filter(s => s.done).length, g.steps.length);
+const goalAvg = (l = S.goals) => l.length ? Math.round(l.reduce((a, g) => a + goalPct(g), 0) / l.length) : 0;
 const inMonth = m => S.money.filter(x => x.date.startsWith(m));
 const total = (l, type) => sum(l.filter(x => x.type === type));
 const road = () => S.roadmap[S.year] || SEASONS.map(name => ({ name, items: [] }));
-function streak(id) {
-  const has = x => (S.habitLog[x] || []).includes(id);
+const careKept = d => (S.careLog[d] || []).filter(id => S.selfcare.some(c => c.id === id)).length;
+const wrote = d => !!(S.journal[d] && (S.journal[d].text || S.journal[d].thanks || '').trim());
+function runOf(has) {
   let d = today(), n = 0;
   if (!has(d)) d = plus(d, -1);
   while (has(d)) { n++; d = plus(d, -1); }
   return n;
+}
+const streak = id => runOf(x => (S.habitLog[x] || []).includes(id));
+// Share of habits kept over the days from `from` to `to` (inclusive), never counting the future.
+function habitRate(from, to) {
+  let days = 0, ticks = 0;
+  for (let d = from; d <= to && d <= today(); d = plus(d, 1)) { days++; ticks += kept(d); }
+  return pct(ticks, days * S.habits.length);
+}
+function reading(d) {
+  const [name, books] = PLANS[S.bible];
+  if (S.bible === 'proverbs') return `Proverbs ${day(d).getDate()}`;
+  const list = books.flatMap(([b, n]) => Array.from({ length: n }, (_, i) => `${b} ${i + 1}`));
+  return list[yearDay(d) % list.length] || name;
 }
 function nextDue(t) {
   const start = t.due || today();
@@ -233,15 +375,45 @@ function setDone(t, done) {
   }
   if (!done && t.nextId) { S.tasks = S.tasks.filter(x => x.id !== t.nextId || !isOpen(x)); t.nextId = ''; }
 }
+// Numbers for a month ("2027-03") or a whole year ("2027").
+function stats(p) {
+  const y = p.length === 4, from = y ? `${p}-01-01` : `${p}-01`, to = y ? `${p}-12-31` : `${p}-${pad(daysIn(p))}`;
+  const m = S.money.filter(x => x.date.startsWith(p));
+  return {
+    tasks: S.tasks.filter(x => x.status === 'done' && x.doneAt.startsWith(p)).length,
+    habits: habitRate(from, to),
+    in: total(m, 'in'), out: total(m, 'out'),
+    journal: Object.keys(S.journal).filter(d => d.startsWith(p) && wrote(d)).length,
+    bible: S.readLog.filter(d => d.startsWith(p)).length,
+    prayers: S.prayers.filter(x => x.date.startsWith(p)).length,
+    answered: S.prayers.filter(x => x.answered.startsWith(p)).length,
+    books: S.books.filter(b => b.status === 'done' && b.end.startsWith(p)),
+    wins: S.wins.filter(w => w.date.startsWith(p)).sort((a, b) => a.date.localeCompare(b.date)),
+    goals: goalAvg(), done: S.goals.filter(g => goalPct(g) >= 100).length,
+  };
+}
+function countdown() {
+  const t = today(), until = Math.round((new Date(S.year, 0, 1) - day(t)) / 864e5);
+  const len = Math.round((new Date(S.year + 1, 0, 1) - new Date(S.year, 0, 1)) / 864e5);
+  if (until > 0) return { big: until, text: `day${until > 1 ? 's' : ''} until ${S.year}`, p: 0 };
+  const n = yearDay(t) + 1;
+  return t.startsWith(String(S.year)) ? { big: n, text: `Day ${n} of ${len} · ${len - n} to go`, p: pct(n, len) } : { big: S.year, text: 'Your year in review', p: 100 };
+}
 
 /* ---------- components ---------- */
 const btn = (act, label, icon, cls = '', data = '') => `<button type="button" class="btn ${cls}" data-act="${act}" ${data}>${icon ? ic(icon) : ''}${label}</button>`;
 const link = (act, label, data = '') => `<button type="button" class="link" data-act="${act}" ${data}>${label}</button>`;
 const check = (act, on, label, data, cls = '') => `<button type="button" class="check ${cls}" data-act="${act}" ${data} aria-pressed="${!!on}" aria-label="${esc(label)}">${ic('check')}</button>`;
 const bar = p => `<div class="bar" aria-hidden="true"><i style="width:${p}%"></i></div>`;
-const ring = p => `<div class="ring"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="a" cx="40" cy="40" r="35"/>${p ? `<circle class="z" cx="40" cy="40" r="35" pathLength="100" stroke-dasharray="${p} 100"/>` : ''}</svg><span>${p}%</span></div>`;
-const head = (t, lead, extra = '') => `<h1>${t}</h1><p class="lead">${lead}</p>${extra ? `<div class="row" style="margin-top:16px">${extra}</div>` : ''}`;
+const ring = (p, label, cls = '') => `<div class="ring ${cls}"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="a" cx="40" cy="40" r="34"/>${p ? `<circle class="z" cx="40" cy="40" r="34" pathLength="100" stroke-dasharray="${p} 100"/>` : ''}</svg><span>${label ?? p + '%'}</span></div>`;
+const xp = p => SECTIONS[p] ? EXPERIENCES.find(e => e[0] === SECTIONS[p][2])[1] : '';
+const head = (t, lead, extra = '', eyebrow = '') => `<header class="phead">${eyebrow ? `<span class="pill-label">${eyebrow}</span>` : ''}<h1 class="display">${t}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}${extra ? `<div class="row">${extra}</div>` : ''}</header>`;
+const sec = (k, lead, extra) => head(`${esc(SECTIONS[k][0])}<span class="dim">, ${esc(SECTIONS[k][1].toLowerCase())}</span>`, lead, extra, xp(k));
 const stat = (l, v, s, cls = '') => `<div class="stat ${cls}"><p>${l}</p><div class="num">${v}</div><p>${s || ''}</p></div>`;
+const card = (title, body, cls = '', action = '') => `<article class="card ${cls}">${title ? `<div class="between"><h2>${title}</h2>${action}</div>` : ''}${body}</article>`;
+const empty = t => `<p class="empty">${t}</p>`;
+const subnav = (p, items, cur) => `<nav class="subnav" aria-label="${esc(PAGES[p])}">${items.map(([k, l]) => `<a href="#${p}/${k}" ${k === cur ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
+const quick = (form, ph, data = '') => `<form class="quick" data-form="${form}" ${data}><input name="v" maxlength="200" required placeholder="${esc(ph)}" aria-label="${esc(ph)}"><button class="btn" aria-label="Add">${ic('plus')}</button></form>`;
 const face = big => `<button type="button" class="face ${big ? 'big' : ''}" data-act="photo" aria-label="${S.photo ? 'Change' : 'Add'} my photo" ${S.photo ? `style="background-image:url(${S.photo})"` : ''}>${S.photo ? '' : esc((S.name || 'Me')[0].toUpperCase())}${big ? '' : `<span>${ic('camera')}</span>`}</button>`;
 const opts = (l, v) => l.map(o => { const [a, b] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(a)}" ${a === v ? 'selected' : ''}>${esc(b)}</option>`; }).join('');
 function currencyOpts(v) {
@@ -249,7 +421,8 @@ function currencyOpts(v) {
   const all = Intl.supportedValuesOf ? Intl.supportedValuesOf('currency') : [];
   return opts([...new Set([...TOP_CURRENCIES, v, ...all])].map(c => [c, `${symbol(c)} · ${names.of(c)} (${c})`]), v);
 }
-const themes = cur => `<div class="themes">${Object.entries(THEMES).map(([k, [n, a, s, b, d]]) => `<button type="button" class="theme" data-act="theme" data-k="${k}" aria-pressed="${k === cur}"><div>${(d ? [a, d, b] : [a, s, b]).map(x => `<i style="background:${x}"></i>`).join('')}</div>${n}</button>`).join('')}</div>`;
+const themes = cur => `<div class="themes">${Object.entries(THEMES).map(([k, [n, a, b]]) => `<button type="button" class="theme" data-act="theme" data-k="${k}" aria-pressed="${k === cur}"><div><i style="background:${a}"></i><i style="background:${b}"></i></div>${n}</button>`).join('')}</div>`;
+const looks = cur => `<div class="filters">${[['auto', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" class="chip" data-act="look" data-k="${k}" aria-pressed="${k === cur}">${l}</button>`).join('')}</div>`;
 
 function taskRow(t) {
   const late = isOpen(t) && t.due && t.due < today(), id = `data-id="${esc(t.id)}"`;
@@ -261,227 +434,516 @@ function taskRow(t) {
       ${t.repeat !== 'none' ? '<span>Repeats</span>' : ''}</span></button>
     <span class="prio ${t.priority}">${{ high: 'High', medium: 'Medium', low: 'Low' }[t.priority]}</span></div>`;
 }
-function topCard() {
+function top3Body() {
   const t = top3(today()), ph = ['What matters most today?', 'Then this', 'And this'];
-  return `<article class="card"><div><h2>Today’s top three</h2><p class="sm mute">${t.filter(x => x.done && x.text).length} of 3 done</p></div>
-    ${t.map((x, i) => `<div class="top ${x.done ? 'done' : ''}"><span class="num">${i + 1}</span><textarea class="t" rows="1" maxlength="160" data-top="${today()}" data-i="${i}" aria-label="Priority ${i + 1}" placeholder="${ph[i]}">${esc(x.text)}</textarea>${check('top-done', x.done, `Priority ${i + 1} done`, `data-i="${i}"`)}</div>`).join('')}</article>`;
+  return `<p class="sm mute">${t.filter(x => x.done && x.text).length} of 3 done</p>
+    <div>${t.map((x, i) => `<div class="top ${x.done ? 'done' : ''}"><span class="num">${i + 1}</span><textarea class="t" rows="1" maxlength="160" data-top="${today()}" data-i="${i}" aria-label="Priority ${i + 1}" placeholder="${ph[i]}">${esc(x.text)}</textarea>${check('top-done', x.done, `Priority ${i + 1} done`, `data-i="${i}"`)}</div>`).join('')}</div>`;
 }
+const topCard = () => card('Today’s top three', top3Body());
 function todoCard() {
   const l = todays();
-  return `<article class="card"><div><h2>Today’s to-do list</h2><p class="sm mute">${l.filter(t => !isOpen(t)).length} of ${l.length} done</p></div>
-    <div class="list">${l.map(taskRow).join('') || '<p class="empty">Nothing due today. Add one small thing below.</p>'}</div>
-    <form class="quick" data-form="quick"><input name="v" maxlength="200" required placeholder="Add a to-do for today" aria-label="Add a to-do for today"><button class="btn main" aria-label="Add">${ic('plus')}</button></form></article>`;
+  return card('Today’s to-do list', `<p class="sm mute">${l.filter(t => !isOpen(t)).length} of ${l.length} done</p>
+    <div class="list">${l.map(taskRow).join('') || empty('Nothing due today. Add one small thing below.')}</div>${quick('quick', 'Add a to-do for today')}`);
 }
-function habitCard(title) {
+function habitList() {
   const log = S.habitLog[today()] || [];
-  return `<article class="card"><div class="between"><h2>${title}</h2><span class="sm mute">${kept(today())} of ${S.habits.length}</span></div><div class="list">
-    ${S.habits.map(h => { const on = log.includes(h.id), n = streak(h.id); return `<div class="item ${on ? 'on' : ''}">${check('habit', on, h.name, `data-id="${esc(h.id)}"`)}<span class="grow">${esc(h.name)}${n ? `<span class="meta">${n} day streak</span>` : ''}</span></div>`; }).join('') || '<p class="empty">No habits yet. Add a few in My settings.</p>'}</div></article>`;
+  return `<div class="list">${S.habits.map(h => { const on = log.includes(h.id), n = streak(h.id); return `<div class="item ${on ? 'on' : ''}">${check('habit', on, h.name, `data-id="${esc(h.id)}"`)}<span class="grow">${esc(h.name)}${n ? `<span class="meta">🔥 ${n} day streak</span>` : ''}</span></div>`; }).join('') || empty('No habits yet. Add a few in My settings.')}</div>`;
 }
-function rhythmCard() {
+const habitCard = title => card(title, habitList(), '', `<span class="sm mute">${kept(today())} of ${S.habits.length}</span>`);
+function careList() {
+  const log = S.careLog[today()] || [];
+  return `<div class="list">${S.selfcare.map(c => `<div class="item ${log.includes(c.id) ? 'on' : ''}">${check('care', log.includes(c.id), c.name, `data-id="${esc(c.id)}"`)}<span class="grow">${esc(c.name)}</span></div>`).join('') || empty('Add self-care habits in Health & Wellness.')}</div>`;
+}
+// A vertical day timeline, in the style of visual planners: past blocks fade, the current one glows.
+function timeline(max = 99) {
   const d = new Date(), now = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  const r = [...S.rhythm].sort((a, b) => a.time.localeCompare(b.time)), cur = r.filter(x => x.time <= now).pop();
-  return `<article class="card soft"><div class="between"><h2>Today’s rhythm</h2><a class="link" href="#settings">Edit</a></div><div>
-    ${r.map(x => `<div class="rhythm ${x === cur ? 'now' : ''}"><span>${clock(x.time)}</span><span>${esc(x.text)}${x === cur ? ' <span class="pill on">Now</span>' : ''}</span></div>`).join('') || '<p class="empty">No blocks yet.</p>'}</div></article>`;
+  const r = [...S.rhythm].sort((a, b) => a.time.localeCompare(b.time));
+  let i = r.findIndex((x, j) => x.time <= now && (r[j + 1]?.time || '24:00') > now), from = Math.max(0, Math.min(i < 0 ? 0 : i - 1, r.length - max));
+  return r.length ? `<ol class="timeline">${r.slice(from, from + max).map((x, j) => {
+    const k = from + j, next = r[k + 1]?.time || '24:00', st = k === i ? 'now' : x.time < now ? 'past' : '';
+    const p = st === 'now' ? pct((+now.slice(0, 2) * 60 + +now.slice(3)) - (+x.time.slice(0, 2) * 60 + +x.time.slice(3)), (+next.slice(0, 2) * 60 + +next.slice(3)) - (+x.time.slice(0, 2) * 60 + +x.time.slice(3))) : 0;
+    return `<li class="${st}"><time>${clock(x.time)}</time><span class="node"></span><div><b>${esc(x.text)}</b>${st === 'now' ? `<span class="meta">Now · until ${next === '24:00' ? 'midnight' : clock(next)}</span>${bar(p)}` : ''}</div></li>`;
+  }).join('')}</ol>` : empty('No blocks yet. Build your timetable in Time Management.');
 }
+const rhythmCard = () => card('Today’s timeline', timeline(), 'soft', '<a class="link" href="#time/timetable">Edit</a>');
+const moodsHTML = (d, cur) => `<div class="moods">${MOODS.map(([k, f]) => `<button type="button" data-act="mood" data-k="${k}" data-d="${d}" aria-pressed="${cur === k}" aria-label="Mood ${k} of 5">${f}</button>`).join('')}</div>`;
+function heatmap() {
+  const t = today(), start = plus(monday(t), -7 * 51), cols = [];
+  for (let w = 0; w < 52; w++) {
+    const cells = [];
+    for (let i = 0; i < 7; i++) {
+      const d = plus(start, w * 7 + i), p = pct(kept(d), S.habits.length);
+      cells.push(d > t ? '<i class="f"></i>' : `<i style="--p:${p}%" title="${fdate(d)}: ${p}%"></i>`);
+    }
+    cols.push(`<span>${cells.join('')}</span>`);
+  }
+  return `<div class="heat" role="img" aria-label="Habits kept each day over the last year">${cols.join('')}</div><div class="between sm mute"><span>Since ${fdate(start, { month: 'long', year: 'numeric' })}</span><span class="legend">Less ${[0, 34, 67, 100].map(p => `<i style="--p:${p}%"></i>`).join('')} More</span></div>`;
+}
+const speakBtn = t => btn('speak', '', 'speak', 'icon ghost tiny', `data-t="${esc(t)}" aria-label="Hear it"`);
+// The focus timer keeps running while you move between pages.
+const timer = { mode: 'focus', left: FOCUS.focus, end: 0, running: false };
+const mmss = s => `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
+function focusBody() {
+  const p = 100 - pct(timer.left, FOCUS[timer.mode]), n = S.sessions[today()] || 0;
+  return `<div class="wcenter"><div class="ring big timer ${timer.running ? 'on' : ''}" data-timer-ring><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="a" cx="40" cy="40" r="34"/><circle class="z" cx="40" cy="40" r="34" pathLength="100" stroke-dasharray="${p} 100"/></svg><span data-timer role="timer">${mmss(timer.left)}</span></div>
+    <p class="sm mute">${timer.mode === 'focus' ? 'Focus' : 'Break'} · ${n} session${n === 1 ? '' : 's'} today</p>
+    <div class="row">${btn('timer', timer.running ? 'Pause' : 'Start', '', 'main', `data-k="${timer.running ? 'pause' : 'start'}"`)}${btn('timer', '', 'reset', 'icon', 'data-k="reset" aria-label="Reset the timer"')}</div></div>`;
+}
+const WBODY = {
+  today3: () => top3Body(),
+  todo: () => { const l = todays(); return `<div class="list">${l.map(taskRow).join('') || empty('Nothing due today.')}</div>${quick('quick', 'Add a to-do… try “tomorrow #Health”')}`; },
+  habits: () => habitList(),
+  timeline: size => timeline(size === 'l' ? 99 : 5),
+  focus: () => focusBody(),
+  countdown: () => { const c = countdown(); return `<div class="wcenter">${ring(c.p, `<b>${c.big}</b>`, 'big')}<p class="sm">${esc(c.text)}</p></div>`; },
+  water: () => { const n = S.water[today()] || 0; return `<p class="wbig">${n}<span class="dim"> / ${WATER}</span></p><div class="glasses">${Array.from({ length: WATER }, (_, i) => `<button type="button" data-act="water" data-n="${i + 1}" aria-pressed="${i < n}" aria-label="${i + 1} glass${i ? 'es' : ''}"></button>`).join('')}</div><p class="sm mute">${n >= WATER ? 'Well done, fully hydrated.' : 'Tap a glass as you drink.'}</p>`; },
+  bible: () => { const t = today(), r = S.readLog.includes(t); return `<p class="eyebrow">${esc(PLANS[S.bible][0])}</p><p class="wbig">${esc(reading(t))}</p><p class="sm mute">${runOf(d => S.readLog.includes(d))} day streak</p><div>${btn('read-today', r ? 'Read ✓' : 'Mark as read', r ? '' : 'check', r ? '' : 'main')}</div>`; },
+  goals: size => { const l = S.goals.slice(0, size === 'l' ? 6 : 3); return l.length ? `<div class="grings">${l.map(g => `<a href="#goals" class="gring">${ring(goalPct(g))}<span class="sm">${esc(g.title)}</span></a>`).join('')}</div>` : `${empty('No goals yet.')}<div>${btn('goal', 'Add a goal', 'plus', 'main')}</div>`; },
+  vision: size => S.board.length ? `<div class="wboard ${size}">${S.board.slice(0, size === 'l' ? 6 : 4).map(b => visTile(b)).join('')}</div>` : `${empty('Add pictures of the life you are building.')}<div>${btn('pictures', 'Add pictures', 'camera', 'main')}</div>`,
+  calendar: size => { const t = today(), up = [...S.events].filter(e => e.date >= t).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3); return `<div class="wcal ${size}">${monthGrid(t.slice(0, 7), true)}<div class="list">${up.map(e => `<button type="button" class="item" data-act="event" data-id="${esc(e.id)}"><span class="datebox"><b>${day(e.date).getDate()}</b>${fdate(e.date, { month: 'short' })}</span><span class="grow b">${esc(e.title)}</span></button>`).join('') || empty('No dates coming up.')}</div></div>`; },
+  word: size => { const [w, say, part, mean, ex] = daily(WORDS); return `<p class="wbig serif">${esc(w)}</p><p class="sm mute">/${esc(say)}/ · ${esc(part)} ${speakBtn(w)}</p><p class="sm">${esc(mean)}</p>${size !== 's' ? `<p class="sm mute">“${esc(ex)}”</p>` : ''}`; },
+  thought: () => `<blockquote class="wquote">${esc(daily(THOUGHTS, 7))}</blockquote>`,
+  verse: () => { const v = daily(VERSES, 3); return `<blockquote class="wquote serif">${esc(v[0])}</blockquote><div class="between"><b class="sm">${esc(v[1])}</b>${link('verse-save', 'Save', `data-t="${esc(v[0])}" data-r="${esc(v[1])}"`)}</div>`; },
+  affirm: () => { const a = daily(S.affirm); if (!a) return empty('Write your first affirmation.'); const on = (S.said[today()] || []).includes(a.id); return `<blockquote class="wquote big">${esc(a.text)}</blockquote><div class="row">${btn('affirm-say', on ? 'Declared ✓' : 'I declare it', on ? '' : 'check', on ? '' : 'main', `data-id="${esc(a.id)}"`)}${btn('speak', '', 'speak', 'icon', `data-t="${esc(a.text)}" aria-label="Read it aloud"`)}</div>`; },
+  mood: () => { const days = Array.from({ length: 7 }, (_, i) => plus(today(), i - 6)), m = days.map(d => S.journal[d]?.mood).filter(Boolean); return `<div class="week-moods">${days.map(d => { const v = S.journal[d]?.mood; return `<span><i>${v ? MOODS[v - 1][1] : '·'}</i>${fdate(d, { weekday: 'short' }).slice(0, 2)}</span>`; }).join('')}</div><p class="sm mute">${m.length ? `Average ${(m.reduce((a, b) => a + +b, 0) / m.length).toFixed(1)} of 5` : 'Log your mood in the journal.'}</p>${moodsHTML(today(), S.journal[today()]?.mood)}`; },
+  journal: () => { const t = today(), e = S.journal[t] || {}; return `${moodsHTML(t, e.mood)}<textarea data-jr="text" data-d="${t}" placeholder="One line about today…">${esc(e.text)}</textarea>`; },
+  money: () => { const m = today().slice(0, 7), l = inMonth(m), i = total(l, 'in'), o = total(l, 'out'), top = Math.max(i, o, 1); return `<p class="wbig">${cash(i - o)}</p><p class="sm mute">left over in ${fdate(m + '-01', { month: 'long' })}</p><div class="sm"><div class="between"><span>In</span><b>${cash(i)}</b></div>${bar(pct(i, top))}<div class="between" style="margin-top:8px"><span>Out</span><b>${cash(o)}</b></div>${bar(pct(o, top))}</div>`; },
+  selfcare: () => careList(),
+  wins: () => `<div class="list">${[...S.wins].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3).map(w => `<div class="item"><span class="grow"><span class="b">🏆 ${esc(w.text)}</span><span class="meta">${fdate(w.date)}</span></span></div>`).join('') || empty('Every win counts. Record your first.')}</div>`,
+  reminder: () => `<p class="eyebrow">My daily reminder</p><blockquote class="wquote big">“${esc(REMINDER)}”</blockquote>`,
+  heatmap: () => heatmap(),
+  shortcuts: () => `<div class="scards">${(S.tiles.length ? S.tiles : DEFAULT_TILES).map(secCard).join('')}</div>`,
+};
+let editing = false, dragId = null;
+function widgetHTML(w, i, all) {
+  const [name, , icon, href, sizes] = WIDGETS[w.k], size = sizes.includes(w.size) ? w.size : sizes[0], id = `data-id="${esc(w.id)}"`;
+  const ctl = editing ? `<div class="wctl">${sizes.length > 1 ? sizes.map(s => `<button type="button" data-act="widget-size" ${id} data-k="${s}" aria-pressed="${s === size}" aria-label="${{ s: 'Small', m: 'Medium', l: 'Large' }[s]}">${s.toUpperCase()}</button>`).join('') : ''}<button type="button" data-act="widget-move" ${id} data-n="-1" aria-label="Move ${esc(name)} earlier" ${i ? '' : 'disabled'}>${ic('left')}</button><button type="button" data-act="widget-move" ${id} data-n="1" aria-label="Move ${esc(name)} later" ${i < all.length - 1 ? '' : 'disabled'}>${ic('right')}</button><button type="button" class="wx" data-act="widget-x" ${id} aria-label="Remove ${esc(name)}">×</button></div>` : '';
+  return `<section class="widget w-${size} wk-${w.k} ${editing ? 'editing' : ''}" data-wid="${esc(w.id)}" ${editing ? 'draggable="true"' : ''} aria-label="${esc(name)}"><header class="whead"><span class="wtitle">${ic(icon)}${esc(name)}</span>${editing ? '<span class="grip" aria-hidden="true">⋮⋮</span>' : `<a class="wlink" href="#${href}" aria-label="Open ${esc(name)}">${ic('arrow')}</a>`}</header><div class="wbody">${WBODY[w.k](size)}</div>${ctl}</section>`;
+}
+// Plain-English quick add: “Call mum tomorrow #Family !high”.
+function parseTask(text) {
+  let t = ` ${text} `, due = '', area = '', priority = 'medium', m;
+  const take = re => { const x = t.match(re); if (x) t = t.replace(x[0], ' '); return x; };
+  if (take(/\s!(high|h|urgent)(?=\s)/i)) priority = 'high';
+  else if (take(/\s!(low|l)(?=\s)/i)) priority = 'low';
+  else take(/\s!(medium|med|m)(?=\s)/i);
+  if ((m = take(/\s#([\p{L}\p{N}-]+)/u))) { const a = m[1].replace(/-/g, ' '); area = [...S.areas, ...GOAL_KINDS].find(x => x.toLowerCase() === a.toLowerCase()) || a[0].toUpperCase() + a.slice(1); }
+  const td = today(), names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const next = w => { let d = plus(td, 1); while (day(d).getDay() !== w) d = plus(d, 1); return d; };
+  if (take(/\s(today|tonight)(?=\s)/i)) due = td;
+  else if (take(/\s(tomorrow|tmrw?)(?=\s)/i)) due = plus(td, 1);
+  else if ((m = take(/\sin (\d{1,3}) days?(?=\s)/i))) due = plus(td, +m[1]);
+  else if (take(/\snext week(?=\s)/i)) due = plus(monday(td), 7);
+  else if ((m = take(/\s(?:on |next |this )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)(?=\s)/i)) || (m = take(/\son (sun|mon|tue|wed|thu|fri|sat)(?=\s)/i))) due = next(names.indexOf(m[1].slice(0, 3).toLowerCase()));
+  return { title: t.replace(/\s+/g, ' ').trim() || text.trim(), due, area, priority };
+}
+const newTask = p => ({ id: uid(), title: p.title, area: p.area || '', due: p.due || today(), priority: p.priority || 'medium', status: 'todo', repeat: 'none', notes: '', doneAt: '' });
 function goalCard(g) {
-  const p = goalPct(g), id = `data-id="${esc(g.id)}"`, strong = n => `<b style="color:var(--ink)">${n}</b>`;
+  const p = goalPct(g), id = `data-id="${esc(g.id)}"`, strong = n => `<b class="ink">${n}</b>`;
   const measure = g.target ? `${strong(num(g.now))} of ${num(g.target)} ${esc(g.unit)}` : g.steps.length ? `${strong(g.steps.filter(s => s.done).length)} of ${g.steps.length} steps` : 'Add a number or steps to track this';
-  return `<article class="card goal"><div class="between"><span class="${g.area ? 'pill' : ''}">${esc(g.area)}</span>${link('goal', 'Edit', id)}</div>
-    <h3>${esc(g.title)}</h3>${bar(p)}<div class="between sm"><span class="mute">${measure}</span><b>${p}%</b></div>
+  return `<article class="card goal ${p >= 100 ? 'won' : ''}"><div class="between"><span class="${g.area ? 'pill' : ''}">${esc(g.area)}</span>${link('goal', 'Edit', id)}</div>
+    <h3>${esc(g.title)}</h3>${bar(p)}<div class="between sm"><span class="mute">${measure}</span><b>${p >= 100 ? '🎉 ' : ''}${p}%</b></div>
     ${g.why ? `<p class="sm mute">Why: ${esc(g.why)}</p>` : ''}
     ${g.steps.length ? `<div>${g.steps.map((s, i) => `<div class="step sm ${s.done ? 'done' : ''}">${check('step', s.done, s.text, `${id} data-i="${i}"`, 's')}<span class="t grow">${esc(s.text)}</span></div>`).join('')}</div>` : ''}
     <div class="between foot"><span class="sm mute">${g.by ? 'By ' + fdate(g.by, { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</span>${g.target ? link('progress', 'Update progress', id) : ''}</div></article>`;
 }
-function tile(b, edit) {
-  return `<div class="tile ${b.img ? 'pic' : esc(b.bg)}">${b.img ? `<img src="${b.img}" alt="${esc(b.caption || 'Vision board picture')}">` : `<q>${esc(b.text)}</q>`}
-    ${b.caption ? `<span class="cap sm b ${b.img ? '' : 'mute'}">${esc(b.caption)}</span>` : ''}
-    ${edit ? `<button type="button" class="pen" data-act="tile" data-id="${esc(b.id)}" aria-label="Edit ${esc(b.caption || b.text || 'picture')}">${ic('reviews')}</button>` : ''}</div>`;
+function visTile(b, edit) {
+  return `<div class="vtile ${b.img ? 'pic' : esc(b.bg)}">${b.img ? `<img src="${b.img}" alt="${esc(b.caption || 'Vision board picture')}">` : `<q>${esc(b.text)}</q>`}
+    ${b.caption ? `<span class="cap sm b">${esc(b.caption)}</span>` : ''}
+    ${edit ? `<button type="button" class="pen" data-act="tile" data-id="${esc(b.id)}" aria-label="Edit ${esc(b.caption || b.text || 'picture')}">${ic('pen')}</button>` : ''}</div>`;
 }
 function dots(n) {
   return `<div class="dots">${Array.from({ length: n }, (_, i) => {
     const d = plus(today(), i - n + 1), p = pct(kept(d), S.habits.length);
-    return `<span title="${fdate(d)}: ${p}%"><i style="background:color-mix(in srgb,var(--deep) ${p}%,#fff)"></i>${fdate(d, { weekday: 'short' }).slice(0, 2)}</span>`;
+    return `<span title="${fdate(d)}: ${p}%"><i style="background:color-mix(in srgb,var(--accent) ${p}%,var(--track))"></i>${n <= 14 ? fdate(d, { weekday: 'short' }).slice(0, 2) : ''}</span>`;
   }).join('')}</div>`;
+}
+function monthGrid(m, mini) {
+  const t = today(), end = `${m}-${pad(daysIn(m))}`, cells = [];
+  for (let d = monday(m + '-01'); d <= end || cells.length % 7; d = plus(d, 1)) cells.push(d);
+  const heads = (mini ? ['M', 'T', 'W', 'T', 'F', 'S', 'S'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']).map(x => `<b>${x}</b>`).join('');
+  return `<div class="cal ${mini ? 'small' : ''}">${heads}${cells.map(d => {
+    const out = !d.startsWith(m), ev = S.events.filter(e => e.date === d), tk = S.tasks.filter(x => x.due === d && x.status !== 'dropped').sort(order);
+    const cls = `${out ? 'out' : ''} ${d === t ? 'now' : ''}`;
+    if (mini) return `<span class="${cls} ${out ? '' : ev.length ? 'has-ev' : tk.length ? 'has-tk' : ''}">${out ? '' : day(d).getDate()}</span>`;
+    if (out) return '<div class="cell out"></div>';
+    return `<div class="cell ${cls}"><button type="button" class="dn" data-act="day-add" data-date="${d}" aria-label="Add something on ${fdate(d, LONG)}">${day(d).getDate()}</button>
+      ${ev.map(e => `<button type="button" class="ev" data-act="event" data-id="${esc(e.id)}">${esc(e.title)}</button>`).join('')}
+      ${tk.slice(0, 3).map(x => `<button type="button" class="tk ${isOpen(x) ? '' : 'done'}" data-act="task" data-id="${esc(x.id)}">${esc(x.title)}</button>`).join('')}${tk.length > 3 ? `<span class="more">+${tk.length - 3} more</span>` : ''}</div>`;
+  }).join('')}</div>`;
+}
+function tileStat(k) {
+  const t = today(), m = t.slice(0, 7);
+  switch (k) {
+    case 'planner': { const n = S.events.filter(e => e.date >= t && e.date <= plus(t, 30)).length; return n ? `${n} date${n > 1 ? 's' : ''} this month` : countdown().text; }
+    case 'vision': return `${S.board.length} on my board`;
+    case 'goals': return S.goals.length ? `${goalAvg()}% · ${S.goals.length} goals` : 'Set your first goal';
+    case 'today': return `${top3(t).filter(x => x.done && x.text).length} of 3 priorities`;
+    case 'spirit': return S.readLog.includes(t) ? '✓ Read today' : `Today: ${reading(t)}`;
+    case 'growth': return `${S.growth.length} lessons and skills`;
+    case 'wellness': return `${careKept(t)} of ${S.selfcare.length} self-care today`;
+    case 'money': { const l = inMonth(m); return l.length ? `${cash(total(l, 'in') - total(l, 'out'))} this month` : 'Log your first entry'; }
+    case 'time': { const n = todays().filter(isOpen).length; return n ? `${n} to-do${n > 1 ? 's' : ''} today` : 'All clear today'; }
+    case 'journal': return wrote(t) ? '✓ Written today' : 'Not written yet today';
+    case 'affirm': return `${(S.said[t] || []).length} declared today`;
+    case 'progress': return `${habitRate(plus(t, -29), t)}% habit consistency`;
+    case 'word': return daily(WORDS)[0];
+    case 'reading': return `${S.books.filter(b => b.status === 'done').length} of ${S.books.length} books read`;
+    case 'boundaries': return `${Object.values(S.bounds).filter(v => v.trim()).length} of 4 answered`;
+    case 'wins': return `${S.wins.length} achievement${S.wins.length === 1 ? '' : 's'}`;
+    case 'reset': return S.resets[m] ? `✓ ${fdate(m + '-01', { month: 'long' })} is set` : `Set up ${fdate(m + '-01', { month: 'long' })}`;
+    case 'ideas': return `${S.ideas.filter(x => x.status === 'parked').length} parked`;
+  }
+  return '';
+}
+// Section cards in the style of a template gallery: a cover, a title and a small category label.
+function secCard(k) {
+  const [t, s, x] = SECTIONS[k], img = k === 'vision' && S.board.find(b => b.img)?.img;
+  return `<a class="scard x-${x}" href="#${k}" style="--i:${Object.keys(SECTIONS).indexOf(k)}"><span class="cover ${img ? 'photo' : ''}" ${img ? `style="background-image:url(${img})"` : ''}><span class="cico">${ic(k)}</span><span class="cstat">${esc(tileStat(k))}</span></span><span class="smeta"><b>${esc(t)}</b><code>${esc(EXPERIENCES.find(e => e[0] === x)[1])}</code></span><span class="ssub">${esc(s)}</span></a>`;
+}
+const secTile = secCard;
+function wordCard(full) {
+  const [w, say, part, mean, ex, use] = daily(WORDS);
+  return `<article class="card word"><p class="eyebrow">Word of the day</p><h2 class="big">${esc(w)}</h2><p class="sm mute">/${esc(say)}/ · <i>${esc(part)}</i> ${btn('speak', '', 'speak', 'icon ghost', `data-t="${esc(w)}" aria-label="Hear ${esc(w)}"`)}</p><p>${esc(mean)}</p>${full ? `<p class="sm"><b>Example:</b> “${esc(ex)}”</p><p class="sm"><b>How to use it:</b> ${esc(use)}</p>` : `<a class="link" href="#word">Example and how to use it</a>`}</article>`;
+}
+const thoughtCard = () => `<article class="card thought"><p class="eyebrow">Thought for the day</p><blockquote>${esc(daily(THOUGHTS, 7))}</blockquote></article>`;
+function verseCard() {
+  const v = daily(VERSES, 3);
+  return `<article class="card verse"><p class="eyebrow">Today’s verse</p><blockquote>${esc(v[0])}</blockquote><div class="between"><p class="sm"><b>${esc(v[1])}</b> <span class="mute">· KJV</span></p>${link('verse-save', 'Save', `data-t="${esc(v[0])}" data-r="${esc(v[1])}"`)}</div></article>`;
 }
 
 /* ---------- pages ---------- */
-let filter = { tab: 'open', q: '', area: '', prio: '' }, weekOf = null, monthOf = null;
+let filter = { tab: 'open', q: '', area: '', prio: '' }, weekOf = null, monthOf = null, calOf = null, jrOf = null, repOf = null, resetOf = null, goalArea = '';
 const VIEW = {
   home() {
-    const h = new Date().getHours(), t = today(), m = inMonth(t.slice(0, 7));
-    const late = S.tasks.filter(x => isOpen(x) && x.due && x.due < t).length;
-    const until = Math.round((new Date(S.year, 0, 1) - day(t)) / 864e5), left = Math.round((new Date(S.year, 11, 31) - day(t)) / 864e5);
-    const count = until > 0 ? [until, `day${until > 1 ? 's' : ''} until ${S.year}`] : left >= 0 ? [left, `day${left === 1 ? '' : 's'} left in ${S.year}`] : null;
-    const v = VERSES[Math.round(day(t) / 864e5) % VERSES.length];
-    return `<section class="hero ${S.verse ? '' : 'solo'}"><div class="stack">
-      <div class="hello">${face()}<h1>Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, ${esc(S.name || 'friend')}.</h1></div>
-      <p>${fdate(t, LONG)}</p>
-      ${count ? `<p class="count"><span class="num">${count[0]}</span> ${count[1]}</p>` : ''}
-      ${S.word ? `<div><p class="sm mute b">My word for ${S.year}</p><p class="num" style="font-style:italic;font-size:1.2rem">${esc(S.word)}</p></div>` : ''}
-      <div class="row">${btn('task', 'Add a to-do', 'plus', 'main')}<a class="btn" href="#today">${ic('today')}Plan my day</a>${btn('money', 'Log money', 'money')}${btn('idea', 'Park an idea', 'ideas')}</div></div>
-      ${S.verse ? `<div class="verse"><span class="pill">Today’s verse</span><blockquote>${esc(v[0])}</blockquote><p class="sm"><b>${esc(v[1])}</b> <span class="mute">· King James Version</span></p></div>` : ''}</section>
-    <div class="grid">${topCard()}${todoCard()}</div>
-    <div class="stats">
-      ${stat('Done this week', S.tasks.filter(x => x.status === 'done' && x.doneAt >= monday(t)).length, 'Tasks completed')}
-      ${stat('Overdue', late ? `<span class="red">${late}</span>` : 0, late ? 'Start with these' : 'All clear')}
-      ${stat('Habits today', pct(kept(t), S.habits.length) + '%', 'of your daily habits')}
-      ${stat('This month', cash(total(m, 'in') - total(m, 'out')), 'Money in minus money out', 'blush')}</div>
-    <div class="grid">${habitCard('Daily habits')}${rhythmCard()}</div>
-    <section class="card" style="margin-top:20px"><div class="between"><h2>My goals for ${S.year}</h2><a class="link" href="#goals">All goals</a></div>
-      ${S.goals.length ? `<div class="grid fill">${S.goals.slice(0, 4).map(goalCard).join('')}</div>` : `<p class="empty">No goals yet.</p>${btn('goal', 'Add a goal', 'plus', 'main')}`}</section>
-    <section class="card" style="margin-top:20px"><div class="between"><h2>My vision board</h2><a class="link" href="#vision">Open</a></div>
-      ${S.board.length ? `<div class="board">${S.board.slice(0, 4).map(b => tile(b)).join('')}</div>` : '<p class="empty">Add pictures and words for the life you are building.</p>'}</section>`;
+    const h = new Date().getHours(), t = today(), c = countdown(), m = t.slice(0, 7), v = daily(VERSES, 3);
+    const resetDue = +t.slice(8) <= 7 && !S.resets[m], ws = S.widgets.filter(w => WIDGETS[w.k]);
+    return `<section class="stage"><div class="stage-bg" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="stage-in">
+        <span class="pill-label">${EDITION} Edition · ${c.p ? "" : c.big + " "}${esc(c.text)}</span>
+        <h1 class="display hero-title">Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, ${esc(S.name || 'Intentional Me')}. <span class="dim">Make today count.</span></h1>
+        <p class="stage-sub">${fdate(t, LONG)}${S.word ? ` · My word for ${S.year} is <b>${esc(S.word)}</b>` : ''}</p>
+        <label class="intent"><span class="vh">What will you do intentionally today?</span><input data-day="intent" maxlength="160" placeholder="What will you do intentionally today?" value="${esc((S.days[t] || {}).intent)}"><a class="go" href="#today" aria-label="Plan my day">${ic('arrow')}</a></label>
+        <div class="stage-chips">${btn('task', 'Add a to-do', 'plus', 'glass')}${btn('jr-open', 'Journal', 'journal', 'glass')}${btn('palette', 'Search', 'search', 'glass')}</div>
+        <p class="stage-note">“${esc(S.verse ? v[0] : REMINDER)}”${S.verse ? ` <span>${esc(v[1])}</span>` : ''}</p></div></section>
+    ${resetDue ? `<a class="notice glow" href="#reset"><span>${ic('reset')}<span><b>It’s a new month.</b> Take ten minutes for your ${fdate(m + '-01', { month: 'long' })} reset.</span></span><span class="btn main">Start my reset</span></a>` : ''}
+    <div class="dashhead"><div><span class="pill-label">My dashboard</span><h2 class="display h2">${editing ? 'Make it yours. <span class="dim">Drag, resize or remove.</span>' : `Your ${S.year}, <span class="dim">at a glance.</span>`}</h2></div>
+      <div class="row">${editing ? btn('widget-reset', 'Reset', '', 'ghost') + btn('widget-gallery', 'Add widget', 'plus') + btn('widget-edit', 'Done', 'check', 'main') : btn('widget-gallery', 'Add widget', 'plus') + btn('widget-edit', 'Customise', 'pen')}</div></div>
+    <div class="widgets ${editing ? 'editing' : ''}">${ws.map(widgetHTML).join('')}${editing || !ws.length ? `<button type="button" class="widget w-s addw" data-act="widget-gallery">${ic('plus')}<span>Add a widget</span></button>` : ''}</div>`;
+  },
+  space(sub) {
+    if (sub === 'dashboard') return `${head('Section shortcuts', 'Choose which sections appear in the Sections widget on Home, and in which order. To add or remove widgets, use Customise on Home.', '<a class="btn main" href="#home">Done</a>', 'My Space')}
+      <article class="card"><div class="list">${[...S.tiles, ...Object.keys(SECTIONS).filter(k => !S.tiles.includes(k))].map(k => { const on = S.tiles.includes(k), i = S.tiles.indexOf(k); return `<div class="item ${on ? 'on' : ''}">${check('tile-toggle', on, `Show ${SECTIONS[k][0]}`, `data-k="${k}"`)}<span class="ico sm-ico x-${SECTIONS[k][2]}">${ic(k)}</span><span class="grow"><span class="b">${esc(SECTIONS[k][0])}</span><span class="meta">${esc(SECTIONS[k][1])}</span></span>${on ? `${btn('tile-move', ic('up'), '', 'icon ghost', `data-k="${k}" data-n="-1" aria-label="Move up" ${i ? '' : 'disabled'}`)}${btn('tile-move', ic('down'), '', 'icon ghost', `data-k="${k}" data-n="1" aria-label="Move down" ${i < S.tiles.length - 1 ? '' : 'disabled'}`)}` : ''}</div>`; }).join('')}</div>
+      <div class="row">${btn('tile-reset', 'Back to the original order')}</div></article>`;
+    const u = Sync.me.user;
+    return `<section class="stage profile"><div class="stage-bg" aria-hidden="true"><i></i><i></i><i></i></div><div class="stage-in">
+      ${face(true)}<span class="pill-label">${EDITION} Edition · <span data-saved></span></span>
+      <h1 class="display hero-title">${esc(S.name || 'My Space')}<span class="dim">${S.word ? `, living ${esc(S.word.toLowerCase())}.` : '.'}</span></h1>
+      <p class="stage-sub">Intentional ME ${EDITION}: your personal companion for purposeful living.</p>
+      <div class="stage-chips"><a class="btn glass" href="#settings">${ic('settings')}My settings</a><a class="btn glass" href="#home">${ic('home')}My dashboard</a>${u ? '' : Sync.me.ready && mode === 'own' ? btn('signin', 'Sign in with Google', '', 'main') : ''}</div></div></section>
+      ${EXPERIENCES.map(([k, name, lead]) => `<section class="exp x-${k}"><div class="exphead"><h2 class="display h2">${name}<span class="dim">, ${lead.toLowerCase()}.</span></h2></div><div class="scards">${Object.keys(SECTIONS).filter(s => SECTIONS[s][2] === k).map(secCard).join('')}</div></section>`).join('')}
+      ${showing('book') ? `<a class="notice" href="#book"><span>${ic('book')}<span><b>Want someone beside you?</b> Book a session with ${esc(BOOKING.coach)}.</span></span><span class="btn">Book</span></a>` : ''}`;
+  },
+  vision() {
+    return `${sec('vision', 'Keep the life you are building in sight. Add pictures, words and dreams.', btn('pictures', 'Add pictures', 'camera', 'main') + btn('tile', 'Add words', 'pen') + (S.board.length ? btn('board-png', 'Download my board', 'download') : ''))}
+    <article class="card soft"><label class="field"><span>My vision for ${S.year}</span><textarea data-set="vision" placeholder="By the end of ${S.year}, I want to…">${esc(S.vision)}</textarea></label></article>
+    ${S.board.length ? `<div class="board">${S.board.map(b => visTile(b, true)).join('')}</div>` : empty('Your board is empty. What does a good year look like?')}
+    <p class="sm mute" style="margin-top:20px">${S.board.filter(b => b.img).length} of 24 pictures used. Tap the pencil to add a caption or remove a tile.</p>`;
+  },
+  goals() {
+    const n = S.goals.length, areas = [...new Set(S.goals.map(g => g.area).filter(Boolean))];
+    const list = S.goals.filter(g => !goalArea || g.area === goalArea);
+    return `${sec('goals', 'Personal, spiritual, financial, career and family goals. Give each one a measure, a reason and small steps.', btn('goal', 'Add a goal', 'plus', 'main'))}
+    ${n ? `<div class="grid"><article class="card soft row" style="gap:20px">${ring(goalAvg())}<div><h2>Overall progress</h2><p class="sm mute">${n} goal${n > 1 ? 's' : ''} · ${S.goals.filter(g => goalPct(g) >= 100).length} completed</p></div></article>
+      <article class="card"><h2>By area</h2>${GOAL_KINDS.concat(areas.filter(a => !GOAL_KINDS.includes(a))).map(a => { const l = S.goals.filter(g => g.area === a); return l.length ? `<div><div class="between sm"><span>${esc(a)}</span><b>${goalAvg(l)}%</b></div>${bar(goalAvg(l))}</div>` : ''; }).join('')}</article></div>
+      ${areas.length > 1 ? `<div class="filters">${[['', 'All'], ...areas].map(([a, l]) => `<button type="button" class="chip" data-act="goal-area" data-k="${esc(a)}" aria-pressed="${a === goalArea}">${esc(l || a)}</button>`).join('')}</div>` : ''}
+      <div class="grid fill">${list.map(goalCard).join('')}</div>` : empty('No goals yet. Start with the one you would be proudest of.')}`;
+  },
+  planner(sub = 'year') {
+    const tabs = subnav('planner', [['year', 'Year'], ['month', 'Month'], ['week', 'Week'], ['seasons', 'Seasons']], sub);
+    const t = today();
+    if (sub === 'month') {
+      const m = calOf || t.slice(0, 7), r = S.resets[m];
+      return `${sec('planner', 'Your monthly plan at a glance. Tap a day to add a date or a to-do.')}${tabs}
+      <div class="nav2">${btn('cal-go', ic('left'), '', 'icon', 'data-n="-1" aria-label="Previous month"')}<span class="num">${fdate(m + '-01', MONTH)}</span>${btn('cal-go', ic('right'), '', 'icon', 'data-n="1" aria-label="Next month"')}</div>
+      ${card(`${fdate(m + '-01', { month: 'long' })} plan`, r && (r.targets || r.priorities) ? `${r.targets ? `<p class="sm"><b>Targets:</b> ${esc(r.targets)}</p>` : ''}${r.priorities ? `<p class="sm"><b>Priorities:</b> ${esc(r.priorities)}</p>` : ''}` : '<p class="sm mute">No plan for this month yet.</p>', 'soft', `<button type="button" class="link" data-act="reset-go" data-m="${m}">${r ? 'Edit' : 'Plan this month'}</button>`)}
+      ${monthGrid(m)}`;
+    }
+    if (sub === 'week') {
+      const w = weekOf || monday(t), f = S.focus[w] || [];
+      return `${sec('planner', 'Spread the load. A few clear tasks a day beats one endless list.')}${tabs}
+      <div class="nav2">${btn('week-go', ic('left'), '', 'icon', 'data-n="-7" aria-label="Previous week"')}<span class="num">${fdate(w)} to ${fdate(plus(w, 6))}</span>${btn('week-go', ic('right'), '', 'icon', 'data-n="7" aria-label="Next week"')}${w !== monday(t) ? link('week-go', 'This week', 'data-n="0"') : ''}</div>
+      ${card('This week’s focus', [0, 1, 2].map(i => `<div class="row"><span class="num mute">${i + 1}</span><span class="grow ${f[i] ? '' : 'mute'}">${esc(f[i] || 'Not set yet')}</span></div>`).join(''), 'soft', link('focus', 'Edit'))}
+      <div class="days">${[0, 1, 2, 3, 4, 5, 6].map(i => {
+        const d = plus(w, i);
+        return `<section class="day ${d === t ? 'now' : ''}"><div><span class="sm b">${fdate(d, { weekday: 'short' })}</span><div class="num">${day(d).getDate()}</div></div>
+          ${S.events.filter(e => e.date === d).map(e => `<button type="button" class="ev" data-act="event" data-id="${esc(e.id)}">${esc(e.title)}</button>`).join('')}
+          ${S.tasks.filter(x => x.due === d && x.status !== 'dropped').sort(order).map(x => `<div class="mini ${isOpen(x) ? '' : 'done'}">${check('task-done', x.status === 'done', 'Done: ' + x.title, `data-id="${esc(x.id)}"`)}<button type="button" class="t grow" data-act="task" data-id="${esc(x.id)}">${esc(x.title)}</button></div>`).join('')}
+          <button type="button" class="add" data-act="task" data-due="${d}" aria-label="Add a task on ${fdate(d)}">+ Add</button></section>`;
+      }).join('')}</div>`;
+    }
+    if (sub === 'seasons') {
+      const span = ['January to March', 'April to June', 'July to September', 'October to December'];
+      return `${sec('planner', 'Four seasons of about 90 days. What needs to be true when each one ends?')}${tabs}<div class="grid">${road().map((q, i) => {
+        const n = q.items.filter(x => x.done).length, s = `data-q="${i}"`;
+        return `<article class="card"><div><h2>Q${i + 1} · ${esc(q.name)}</h2><p class="sm mute">${span[i]} · ${n} of ${q.items.length}</p></div>${bar(pct(n, q.items.length))}
+          <div>${q.items.map(x => `<div class="line ${x.done ? 'done' : ''}">${check('mile', x.done, x.text, `${s} data-id="${esc(x.id)}"`)}<span class="t grow">${esc(x.text)}</span><button type="button" class="x" data-act="mile-x" ${s} data-id="${esc(x.id)}" aria-label="Remove ${esc(x.text)}">×</button></div>`).join('')}</div>
+          ${quick('mile', `Add a milestone for Q${i + 1}`, s)}${link('season', 'Name this season', s)}</article>`;
+      }).join('')}</div>`;
+    }
+    const up = [...S.events].filter(e => e.date >= t).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
+    return `${sec('planner', `Your whole ${S.year} on one page. Tap a month to plan it.`, btn('event', 'Add an important date', 'plus', 'main') + (S.events.length ? btn('cal-export', 'Add to my calendar', 'download') : ''))}${tabs}
+    <div class="grid side yearview">${card('Important dates', `<div class="list">${up.map(e => `<button type="button" class="item" data-act="event" data-id="${esc(e.id)}"><span class="datebox"><b>${day(e.date).getDate()}</b>${fdate(e.date, { month: 'short' })}</span><span class="grow"><span class="b">${esc(e.title)}</span>${e.note ? `<span class="meta">${esc(e.note)}</span>` : ''}</span></button>`).join('') || empty('Birthdays, anniversaries, exams, trips: add the dates that matter.')}</div>`)}
+      <div class="months">${Array.from({ length: 12 }, (_, i) => { const m = `${S.year}-${pad(i + 1)}`; return `<button type="button" class="month" data-act="cal-month" data-m="${m}"><span class="b">${fdate(m + '-01', { month: 'long' })}</span>${monthGrid(m, true)}</button>`; }).join('')}</div></div>`;
   },
   today() {
     const t = today(), n = plus(t, 1), d = S.days[t] || {};
-    return `${head('Today', fdate(t, LONG))}<div class="grid">${topCard()}${todoCard()}</div><div class="grid">${habitCard('Daily habits')}${rhythmCard()}</div>
+    return `${sec('today', fdate(t, LONG))}
+    <article class="card glow"><label class="field"><span>What will I do intentionally today?</span><input data-day="intent" maxlength="160" placeholder="Today I will…" value="${esc(d.intent)}"></label>
+      <label class="field"><span>My commitments today</span><textarea data-day="commit" placeholder="I will keep my word on…">${esc(d.commit)}</textarea></label></article>
+    <div class="grid">${topCard()}${todoCard()}</div><div class="grid">${habitCard('Daily habits')}${rhythmCard()}</div>
     <div class="grid"><form class="card blush" data-form="close"><div><h2>Close the day</h2><p class="sm mute">Five quiet minutes before bed</p></div>
       ${[['well', 'What went well today'], ['learnt', 'What I learnt']].map(([k, l]) => `<label class="field"><span>${l}</span><textarea data-day="${k}">${esc(d[k])}</textarea></label>`).join('')}
       ${top3(n).map((x, i) => `<label class="field"><span>Tomorrow’s top ${i + 1}</span><input maxlength="160" data-top="${n}" data-i="${i}" value="${esc(x.text)}"></label>`).join('')}
       <button class="btn main">Finish my day</button></form>
-    <article class="card"><h2>Last 14 days</h2>${dots(14)}<p class="sm mute">The deeper the colour, the more habits you kept.</p></article></div>`;
+    ${card('Last 14 days', `${dots(14)}<p class="sm mute">The deeper the colour, the more habits you kept.</p>`)}</div>`;
   },
-  tasks() {
-    return `${head('To-do list', 'Every commitment in one place. Tap a task to change it.', btn('task', 'Add a task', 'plus', 'main'))}
-    <div class="filters" id="filters"></div>
-    <div class="find"><input type="search" data-filter="q" value="${esc(filter.q)}" placeholder="Search" aria-label="Search tasks">
-      <select data-filter="area" aria-label="Life area">${opts([['', 'All areas'], ...S.areas], filter.area)}</select>
-      <select data-filter="prio" aria-label="Priority">${opts([['', 'Any priority'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], filter.prio)}</select></div>
-    <div class="list" id="tasks"></div>`;
+  spirit() {
+    const t = today(), isRead = S.readLog.includes(t), [plan, , about] = PLANS[S.bible];
+    const reqs = S.prayers.filter(p => p.kind === 'request').sort((a, b) => !!a.answered - !!b.answered || b.date.localeCompare(a.date));
+    const notes = S.prayers.filter(p => p.kind === 'journal').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+    const row = p => `<div class="item ${p.answered ? 'done' : ''}">${p.kind === 'request' ? check('prayer-answer', !!p.answered, 'Answered: ' + p.text, `data-id="${esc(p.id)}"`) : ''}<button type="button" class="grow" data-act="prayer" data-id="${esc(p.id)}"><span class="t">${esc(p.text)}</span><span class="meta"><span>${fdate(p.date)}</span>${p.answered ? `<span class="pill on">Answered ${fdate(p.answered)}</span>` : ''}</span></button></div>`;
+    return `${sec('spirit', 'Prayer, scripture and gratitude. Make room to grow in God every day.')}
+    <div class="grid three"><article class="card glow"><p class="eyebrow">Today’s reading · ${esc(plan)}</p><h2 class="big">${esc(reading(t))}</h2><p class="sm mute">${esc(about)}</p>
+        <div class="row">${btn('read-today', isRead ? 'Read today ✓' : 'Mark as read', isRead ? '' : 'check', isRead ? '' : 'main')}</div>
+        <p class="sm"><b>${runOf(d => S.readLog.includes(d))}</b> day streak · <b>${S.readLog.filter(d => d.startsWith(String(S.year))).length}</b> days in ${S.year}</p>
+        <label class="field"><span>Reading plan</span><select data-set="bible">${opts(Object.entries(PLANS).map(([k, v]) => [k, v[0]]), S.bible)}</select></label></article>
+      ${verseCard()}
+      <article class="card"><h2>Gratitude today</h2><p class="sm mute">Three things I thank God for.</p><textarea data-jr="thanks" data-d="${t}" placeholder="1. \n2. \n3. ">${esc((S.journal[t] || {}).thanks)}</textarea></article></div>
+    <div class="grid">${card('Prayer journal', `${quick('prayer', 'Write a prayer or what God is saying', 'data-kind="journal"')}<div class="list">${notes.map(row).join('') || empty('Your prayers and reflections will collect here.')}</div>`)}
+      ${card('Prayer requests', `${quick('prayer', 'Add a prayer request', 'data-kind="request"')}<div class="list">${reqs.map(row).join('') || empty('Tick a request when it is answered, and remember His faithfulness.')}</div>`, 'soft')}</div>
+    ${card('My scriptures', `<div class="list">${S.scriptures.map(x => `<button type="button" class="item" data-act="scripture" data-id="${esc(x.id)}"><span class="grow"><span class="t">“${esc(x.text)}”</span><span class="meta"><b>${esc(x.ref)}</b></span></span></button>`).join('') || empty('Save verses that speak to you this year.')}</div>`, '', link('scripture', 'Add a verse'))}`;
   },
-  week() {
-    const t = today(), w = weekOf || monday(t), f = S.focus[w] || [];
-    return `${head('This week', 'Spread the load. A few clear tasks a day beats one endless list.')}
-    <div class="nav2">${btn('week-go', ic('left'), '', '', 'data-n="-7" aria-label="Previous week"')}<span class="num">${fdate(w)} to ${fdate(plus(w, 6))}</span>${btn('week-go', ic('right'), '', '', 'data-n="7" aria-label="Next week"')}${w !== monday(t) ? link('week-go', 'This week', 'data-n="0"') : ''}</div>
-    <article class="card soft" style="margin-top:16px"><div class="between"><h2>This week’s focus</h2>${link('focus', 'Edit')}</div>
-      ${[0, 1, 2].map(i => `<div class="row"><span class="num mute">${i + 1}</span><span class="grow ${f[i] ? '' : 'mute'}">${esc(f[i] || 'Not set yet')}</span></div>`).join('')}</article>
-    <div class="days">${[0, 1, 2, 3, 4, 5, 6].map(i => {
-      const d = plus(w, i);
-      return `<section class="day ${d === t ? 'now' : ''}"><div><span class="sm b">${fdate(d, { weekday: 'short' })}</span><div class="num">${day(d).getDate()}</div></div>
-        ${S.tasks.filter(x => x.due === d && x.status !== 'dropped').sort(order).map(x => `<div class="mini ${isOpen(x) ? '' : 'done'}">${check('task-done', x.status === 'done', 'Done: ' + x.title, `data-id="${esc(x.id)}"`)}<button type="button" class="t grow" data-act="task" data-id="${esc(x.id)}">${esc(x.title)}</button></div>`).join('')}
-        <button type="button" class="add" data-act="task" data-due="${d}" aria-label="Add a task on ${fdate(d)}">+ Add</button></section>`;
-    }).join('')}</div>`;
+  growth() {
+    const kinds = [['lesson', 'Self-development lessons', 'What life, books and people are teaching me.', 'Add a lesson'], ['skill', 'Skills I’m building', 'Tick a skill once you can do it with confidence.', 'Add a skill'], ['challenge', 'Personal challenges', 'Stretch goals with a clear finish line.', 'Add a challenge']];
+    const onGo = S.books.filter(b => b.status === 'reading');
+    return `${sec('growth', 'Become a little better every day. Learn, practise and stretch yourself.')}
+    <div class="grid three">${kinds.map(([k, title, lead, ph]) => card(title, `<p class="sm mute">${lead}</p><div class="list">${S.growth.filter(g => g.kind === k).map(g => `<div class="item ${g.done ? 'done' : ''}">${k === 'lesson' ? '' : check('growth-done', g.done, g.title, `data-id="${esc(g.id)}"`)}<button type="button" class="grow" data-act="growth" data-id="${esc(g.id)}"><span class="t b">${esc(g.title)}</span>${g.note ? `<span class="meta">${esc(g.note)}</span>` : ''}</button></div>`).join('') || empty('Nothing yet.')}</div>${quick('growth', ph, `data-kind="${k}"`)}`)).join('')}</div>
+    <div class="grid">${card('My reading list', `<div class="list">${onGo.map(b => `<a class="item" href="#reading"><span class="grow"><span class="b">${esc(b.title)}</span><span class="meta">${esc(b.author)}</span></span><span class="pill on">Reading</span></a>`).join('') || empty('Nothing on the go. Choose your next book.')}</div>`, 'soft', '<a class="link" href="#reading">Reading corner</a>')}${wordCard()}</div>`;
   },
-  goals() {
-    const n = S.goals.length, avg = n ? Math.round(S.goals.reduce((a, g) => a + goalPct(g), 0) / n) : 0;
-    return `${head(`Goals for ${S.year}`, 'Choose a few that matter. Give each one a measure, a reason and small steps.', btn('goal', 'Add a goal', 'plus', 'main'))}
-    ${n ? `<article class="card soft row" style="margin-top:18px;gap:20px">${ring(avg)}<div style="margin:0"><h2>Overall progress</h2><p class="sm mute">${n} goal${n > 1 ? 's' : ''} · the average of them all</p></div></article><div class="grid fill">${S.goals.map(goalCard).join('')}</div>` : '<p class="empty">No goals yet. Start with the one you would be proudest of.</p>'}`;
-  },
-  habits() {
-    return `<div class="between" style="flex-wrap:wrap"><div>${head('Habits', 'Small things, done daily, quietly change a year.')}</div><a class="btn" href="#settings">Edit my habits</a></div>
-    <div class="grid">${habitCard('Today')}<article class="card"><h2>Last 30 days</h2>${dots(30)}</article></div>
-    <article class="card" style="margin-top:20px"><h2>Streaks and consistency</h2>${S.habits.map(h => {
-      let n = 0;
-      for (let i = 0; i < 30; i++) if ((S.habitLog[plus(today(), -i)] || []).includes(h.id)) n++;
-      return `<div><div class="between sm" style="margin-bottom:6px"><span>${esc(h.name)}</span><b>${n} of 30 days · ${streak(h.id)} day streak</b></div>${bar(pct(n, 30))}</div>`;
-    }).join('') || '<p class="empty">Your streaks will show here.</p>'}</article>`;
+  wellness() {
+    const t = today(), log = S.careLog[t] || [], health = S.goals.filter(g => g.area === 'Health');
+    const ap = [...S.appts].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)), soon = ap.filter(a => a.date >= t), past = ap.filter(a => a.date < t).reverse().slice(0, 3);
+    const apRow = a => `<button type="button" class="item ${a.date < t ? 'done' : ''}" data-act="appt" data-id="${esc(a.id)}"><span class="datebox"><b>${day(a.date).getDate()}</b>${fdate(a.date, { month: 'short' })}</span><span class="grow"><span class="b">${esc(a.title)}</span><span class="meta">${a.time ? `<span>${clock(a.time)}</span>` : ''}${a.note ? `<span>${esc(a.note)}</span>` : ''}</span></span></button>`;
+    return `${sec('wellness', 'Your body carries your dreams. Care for it on purpose.', btn('goal', 'Add a fitness goal', 'plus', 'main', 'data-area="Health"'))}
+    <div class="grid">${card('Self-care today', `<p class="sm mute">${careKept(t)} of ${S.selfcare.length} done</p><div class="list">${S.selfcare.map(c => `<div class="item ${log.includes(c.id) ? 'on' : ''}">${check('care', log.includes(c.id), c.name, `data-id="${esc(c.id)}"`)}<span class="grow">${esc(c.name)}</span><button type="button" class="x" data-act="list-x" data-k="selfcare" data-i="${S.selfcare.indexOf(c)}" aria-label="Remove ${esc(c.name)}">×</button></div>`).join('')}</div>${quick('list', 'Add a self-care habit', 'data-k="selfcare"')}`, 'glow')}
+      ${habitCard('Wellness habits')}</div>
+    ${health.length ? `<h2 class="sechead">Fitness and health goals</h2><div class="grid fill">${health.map(goalCard).join('')}</div>` : ''}
+    ${card('Health appointments', `<div class="list">${soon.map(apRow).join('') || empty('No appointments coming up.')}</div>${past.length ? `<p class="sm mute" style="margin-top:8px">Recent</p><div class="list">${past.map(apRow).join('')}</div>` : ''}`, '', link('appt', 'Add an appointment'))}`;
   },
   money() {
     const m = monthOf || today().slice(0, 7), l = inMonth(m), y = m.slice(0, 4), g = S.moneyGoal;
     const i = total(l, 'in'), o = total(l, 'out'), give = sum(l.filter(x => x.type === 'out' && x.cat === GIVING));
     const saved = g ? sum(S.money.filter(x => x.type === 'out' && x.cat === SAVING && x.date >= g.from)) : 0;
-    const by = new Map();
+    const by = new Map(Object.keys(S.budget).map(k => [k, 0]));
     for (const x of l) if (x.type === 'out') by.set(x.cat, (by.get(x.cat) || 0) + x.amount);
-    const cats = [...by].sort((a, b) => b[1] - a[1]);
+    const cats = [...by].sort((a, b) => b[1] - a[1]), top = Math.max(1, ...cats.map(c => Math.max(c[1], S.budget[c[0]] || 0)));
+    const fin = S.goals.filter(x => ['Financial', 'Money'].includes(x.area));
     const yr = Array.from({ length: 12 }, (_, k) => { const a = inMonth(`${y}-${pad(k + 1)}`); return [total(a, 'in'), total(a, 'out')]; }), max = Math.max(1, ...yr.flat());
     const told = yr.map((a, k) => a[0] || a[1] ? `${fdate(`${y}-${pad(k + 1)}-01`, { month: 'long' })}: in ${cash(a[0])}, out ${cash(a[1])}` : '').filter(Boolean).join('; ') || 'No entries';
-    return `${head('Money', 'See what comes in, what goes out and what you keep.', btn('money', 'Log money', 'plus', 'main'))}
-    <div class="nav2">${btn('month-go', ic('left'), '', '', 'data-n="-1" aria-label="Previous month"')}<span class="num">${fdate(m + '-01', { month: 'long', year: 'numeric' })}</span>${btn('month-go', ic('right'), '', '', 'data-n="1" aria-label="Next month"')}</div>
-    <div class="stats">${stat('Money in', cash(i))}${stat('Money out', cash(o))}${stat('Left over', cash(i - o), i ? `${Math.round((i - o) / i * 100)}% of income` : '', 'blush')}${stat('Giving', cash(give), i ? `${Math.round(give / i * 100)}% of income` : '')}</div>
-    <article class="card blush" style="margin-top:20px"><div class="between"><h2>My money goal</h2>${link('money-goal', g ? 'Edit' : 'Set a goal')}</div>
+    return `${sec('money', 'Budget, savings targets and expense tracking. See what comes in, what goes out and what you keep.', btn('money', 'Log money', 'plus', 'main') + btn('budget', 'Set my budget', 'money'))}
+    <div class="nav2">${btn('month-go', ic('left'), '', 'icon', 'data-n="-1" aria-label="Previous month"')}<span class="num">${fdate(m + '-01', MONTH)}</span>${btn('month-go', ic('right'), '', 'icon', 'data-n="1" aria-label="Next month"')}</div>
+    <div class="stats">${stat('Money in', cash(i))}${stat('Money out', cash(o))}${stat('Left over', cash(i - o), i ? `${Math.round((i - o) / i * 100)}% of income` : '', 'hi')}${stat('Giving', cash(give), i ? `${Math.round(give / i * 100)}% of income` : '')}</div>
+    <div class="grid"><article class="card glow"><div class="between"><h2>My savings target</h2>${link('money-goal', g ? 'Edit' : 'Set a target')}</div>
       ${g ? `<div class="row" style="gap:20px">${ring(pct(saved, g.target))}<div class="grow"><span class="num" style="font-size:1.6rem">${cash(saved)}</span> <span class="sm mute">of ${cash(g.target)}</span><p class="sm mute">${saved >= g.target ? 'You did it!' : cash(g.target - saved) + ' to go'} · counting since ${fdate(g.from)}</p></div></div>` : ''}
       <p class="sm mute">This fills up on its own whenever you log money out to “${SAVING}”.</p></article>
-    <div class="grid"><article class="card"><h2>Where it went</h2>${cats.map(([c, a]) => `<div><div class="between sm" style="margin-bottom:6px"><span>${esc(c)}</span><b>${cash(a)}</b></div>${bar(pct(a, cats[0][1]))}</div>`).join('') || '<p class="empty">Nothing spent this month.</p>'}</article>
+      ${card('Financial goals', fin.length ? fin.map(x => `<div><div class="between sm"><span>${esc(x.title)}</span><b>${goalPct(x)}%</b></div>${bar(goalPct(x))}</div>`).join('') : empty('Add a goal with the area “Financial” to see it here.'), '', btn('goal', 'Add', 'plus', 'ghost', 'data-area="Financial"'))}</div>
+    <div class="grid">${card('Spending and budget', cats.map(([c, a]) => { const b = S.budget[c]; return `<div><div class="between sm"><span>${esc(c)}</span><b class="${b && a > b ? 'red' : ''}">${cash(a)}${b ? ` <span class="mute">of ${cash(b)}</span>` : ''}</b></div>${bar(pct(a, b || top))}</div>`; }).join('') || empty('Nothing spent this month.'))}
     <article class="card"><h2>${y} month by month</h2><div class="chart" role="img" aria-label="${esc(told)}">${yr.map((a, k) => `<div title="In ${esc(cash(a[0]))} · Out ${esc(cash(a[1]))}"><div class="cols"><i style="height:${a[0] / max * 100}%"></i><i style="height:${a[1] / max * 100}%"></i></div>${'JFMAMJJASOND'[k]}</div>`).join('')}</div>
       <div class="row sm mute"><span class="key">Money in</span><span class="key out">Money out</span></div></article></div>
-    <article class="card" style="margin-top:20px"><h2>Entries</h2><div class="list">${[...l].sort((a, b) => b.date.localeCompare(a.date)).map(x => `<button type="button" class="item" data-act="money" data-id="${esc(x.id)}"><span class="grow"><span class="b">${esc(x.note || x.cat)}</span><span class="meta"><span>${fdate(x.date)}</span><span class="pill">${esc(x.cat)}</span></span></span><span class="b ${x.type === 'in' ? '' : 'mute'}">${x.type === 'in' ? '+' : '−'}${cash(x.amount)}</span></button>`).join('') || '<p class="empty">No entries this month.</p>'}</div></article>`;
+    ${card('Entries', `<div class="list">${[...l].sort((a, b) => b.date.localeCompare(a.date)).map(x => `<button type="button" class="item" data-act="money" data-id="${esc(x.id)}"><span class="grow"><span class="b">${esc(x.note || x.cat)}</span><span class="meta"><span>${fdate(x.date)}</span><span class="pill">${esc(x.cat)}</span></span></span><span class="b ${x.type === 'in' ? '' : 'mute'}">${x.type === 'in' ? '+' : '−'}${cash(x.amount)}</span></button>`).join('') || empty('No entries this month.')}</div>`)}`;
   },
-  vision() {
-    return `${head('Vision board', 'Keep the life you are building in sight. Pictures stay on this device.', btn('pictures', 'Add pictures', 'vision', 'main') + btn('tile', 'Add words', 'reviews'))}
-    ${S.board.length ? `<div class="board">${S.board.map(b => tile(b, true)).join('')}</div>` : '<p class="empty">Your board is empty. What does a good year look like?</p>'}
-    <p class="sm mute" style="margin-top:24px">${S.board.filter(b => b.img).length} of 24 pictures used. Tap the pencil to add a caption or remove a tile.</p>`;
+  time(sub = 'timetable') {
+    const tabs = subnav('time', [['timetable', 'Timetable'], ['priorities', 'Priorities'], ['habits', 'Habit tracker']], sub);
+    if (sub === 'priorities') return `${sec('time', 'Every commitment in one place. Tap a task to change it.', btn('task', 'Add a task', 'plus', 'main'))}${tabs}
+      <div class="filters" id="filters"></div>
+      <div class="find"><input type="search" data-filter="q" value="${esc(filter.q)}" placeholder="Search" aria-label="Search tasks">
+        <select data-filter="area" aria-label="Life area">${opts([['', 'All areas'], ...S.areas], filter.area)}</select>
+        <select data-filter="prio" aria-label="Priority">${opts([['', 'Any priority'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], filter.prio)}</select></div>
+      <div class="list" id="tasks"></div>`;
+    if (sub === 'habits') return `${sec('time', 'Small things, done daily, quietly change a year.')}${tabs}
+      <div class="grid">${habitCard('Today')}${card('Last 30 days', dots(30))}</div>
+      ${card('Streaks and consistency', S.habits.map(h => {
+        let n = 0;
+        for (let i = 0; i < 30; i++) if ((S.habitLog[plus(today(), -i)] || []).includes(h.id)) n++;
+        return `<div><div class="between sm"><span>${esc(h.name)}</span><b>${n} of 30 days · ${streak(h.id)} day streak</b></div>${bar(pct(n, 30))}</div>`;
+      }).join('') || empty('Your streaks will show here.'), '', '<a class="link" href="#settings">Edit my habits</a>')}`;
+    return `${sec('time', 'Your daily timetable and routines. Give every hour a job, including rest.')}${tabs}
+      <div class="grid">${rhythmCard()}<article class="card"><h2>Edit my timetable</h2><div class="list">${S.rhythm.map((x, i) => `<div class="edit"><input type="time" data-rhythm="time" data-i="${i}" value="${esc(x.time)}" aria-label="Time"><input data-rhythm="text" data-i="${i}" maxlength="80" value="${esc(x.text)}" aria-label="What happens at ${esc(x.time)}"><button type="button" class="x" data-act="list-x" data-k="rhythm" data-i="${i}" aria-label="Remove ${esc(x.text)}">×</button></div>`).join('')}</div>${btn('rhythm-add', 'Add a block', 'plus')}</article></div>
+      <div class="grid">${topCard()}${card('Before you add one more thing', '<ol><li>Is this mine to do?</li><li>Does it serve one of my goals?</li><li>What will I stop doing to make room?</li><li>Can it wait for next week?</li></ol>', 'blush')}</div>`;
   },
-  roadmap() {
-    const span = ['January to March', 'April to June', 'July to September', 'October to December'];
-    return `${head(`${S.year} roadmap`, 'Four seasons of about 90 days. What needs to be true when each one ends?')}<div class="grid">${road().map((q, i) => {
-      const n = q.items.filter(x => x.done).length, s = `data-q="${i}"`;
-      return `<article class="card"><div><h2>Q${i + 1} · ${esc(q.name)}</h2><p class="sm mute">${span[i]} · ${n} of ${q.items.length}</p></div>${bar(pct(n, q.items.length))}
-        <div>${q.items.map(x => `<div class="line ${x.done ? 'done' : ''}">${check('mile', x.done, x.text, `${s} data-id="${esc(x.id)}"`)}<span class="t grow">${esc(x.text)}</span><button type="button" class="x" data-act="mile-x" ${s} data-id="${esc(x.id)}" aria-label="Remove ${esc(x.text)}">×</button></div>`).join('')}</div>
-        <form class="quick" data-form="mile" ${s}><input name="v" maxlength="200" required placeholder="Add a milestone" aria-label="Add a milestone for Q${i + 1}"><button class="btn" aria-label="Add">${ic('plus')}</button></form>${link('season', 'Name this season', s)}</article>`;
-    }).join('')}</div>`;
+  journal() {
+    const t = today(), d = jrOf || t, e = S.journal[d] || {}, past = Object.keys(S.journal).filter(x => x !== d && wrote(x)).sort().reverse().slice(0, 12);
+    return `${sec('journal', 'Write, reflect and notice how you are growing. Private to you.', `<button type="button" class="btn" data-act="review" data-kind="month">${ic('pen')}Monthly reflection</button>`)}
+    <div class="nav2">${btn('jr-go', ic('left'), '', 'icon', 'data-n="-1" aria-label="Previous day"')}<span class="num">${fdate(d, LONG)}</span>${d < t ? btn('jr-go', ic('right'), '', 'icon', 'data-n="1" aria-label="Next day"') + link('jr-go', 'Today', 'data-n="0"') : ''}</div>
+    <div class="grid side"><article class="card glow"><div class="between"><h2>How am I today?</h2>${moodsHTML(d, e.mood)}</div>
+      <label class="field"><span>Today’s entry</span><textarea class="tall" data-jr="text" data-d="${d}" placeholder="What happened, what I felt, what I noticed…">${esc(e.text)}</textarea></label>
+      <label class="field"><span>Gratitude: three things I’m thankful for</span><textarea data-jr="thanks" data-d="${d}">${esc(e.thanks)}</textarea></label><p class="sm mute">Saved as you type.</p></article>
+    ${card('Earlier entries', `<div class="list">${past.map(x => `<button type="button" class="item" data-act="jr-day" data-d="${x}"><span class="grow"><span class="b">${fdate(x, { weekday: 'short', day: 'numeric', month: 'short' })} ${S.journal[x].mood ? MOODS[S.journal[x].mood - 1]?.[1] || '' : ''}</span><span class="meta clip">${esc(S.journal[x].text || S.journal[x].thanks)}</span></span></button>`).join('') || empty('Your entries will collect here.')}</div>`)}</div>`;
   },
-  reviews() {
-    const t = today(), has = (k, p) => S.reviews.some(r => r.kind === k && r.period === p) ? 'Open' : 'Start';
-    return `${head('Reviews', 'Pause, look back and choose what comes next. A short one weekly, a longer one monthly.')}
-    <div class="grid"><article class="card soft"><h2>Weekly review</h2><p>Notice what worked this week and set up the next one.</p>${btn('review', `${has('week', monday(t))} this week’s review`, 'reviews', 'main', 'data-kind="week"')}</article>
-      <article class="card blush"><h2>Monthly review</h2><p>Step back and look at your goals, habits, money and lessons.</p>${btn('review', `${has('month', t.slice(0, 8) + '01')} this month’s review`, 'reviews', 'main', 'data-kind="month"')}</article></div>
-    <article class="card" style="margin-top:20px"><h2>Past reviews</h2><div class="list">${[...S.reviews].sort((a, b) => b.period.localeCompare(a.period)).map(r => `<button type="button" class="item" data-act="review" data-id="${esc(r.id)}"><span class="grow"><span class="b">${r.kind === 'week' ? 'Week of ' + fdate(r.period) : fdate(r.period, { month: 'long', year: 'numeric' })}</span><span class="meta">${r.score ? `<span class="pill on">${r.score} / 10</span>` : ''}<span class="grow">${esc(r.a.find(Boolean) || '')}</span></span></span></button>`).join('') || '<p class="empty">Your finished reviews will collect here.</p>'}</div></article>`;
+  affirm() {
+    const t = today(), said = S.said[t] || [], a = daily(S.affirm);
+    return `${sec('affirm', 'Speak life over yourself. Say them out loud, and mean them.')}
+    ${a ? `<article class="card declare"><p class="eyebrow">Today’s declaration</p><blockquote>${esc(a.text)}</blockquote><div class="row">${btn('affirm-say', said.includes(a.id) ? 'Declared ✓' : 'I declare it', said.includes(a.id) ? '' : 'check', said.includes(a.id) ? '' : 'main', `data-id="${esc(a.id)}"`)}${btn('speak', 'Read it aloud', 'speak', '', `data-t="${esc(a.text)}"`)}</div></article>` : ''}
+    <div class="grid side">${card('My affirmations', `<p class="sm mute">${said.length} declared today</p><div class="list">${S.affirm.map(x => `<div class="item ${said.includes(x.id) ? 'on' : ''}">${check('affirm-say', said.includes(x.id), x.text, `data-id="${esc(x.id)}"`)}<button type="button" class="grow t" data-act="affirm" data-id="${esc(x.id)}">${esc(x.text)}</button>${btn('speak', '', 'speak', 'icon ghost', `data-t="${esc(x.text)}" aria-label="Read aloud"`)}</div>`).join('') || empty('Write your first affirmation below.')}</div>${quick('affirm', 'Write a new affirmation: I am…')}`)}
+      <div class="stack">${thoughtCard()}${verseCard()}</div></div>`;
+  },
+  progress(sub = 'overview') {
+    const tabs = subnav('progress', [['overview', 'Overview'], ['reviews', 'Reviews'], ['report', 'Monthly report'], ['year', `${S.year} review`]], sub);
+    const t = today();
+    if (sub === 'reviews') {
+      const has = (k, p) => S.reviews.some(r => r.kind === k && r.period === p) ? 'Open' : 'Start';
+      return `${sec('progress', 'Pause, look back and choose what comes next. A short one weekly, a longer one monthly.')}${tabs}
+      <div class="grid"><article class="card soft"><h2>Weekly review</h2><p>Notice what worked this week and set up the next one.</p>${btn('review', `${has('week', monday(t))} this week’s review`, 'pen', 'main', 'data-kind="week"')}</article>
+        <article class="card blush"><h2>Monthly review</h2><p>Step back and look at your goals, habits, money and lessons.</p>${btn('review', `${has('month', t.slice(0, 8) + '01')} this month’s review`, 'pen', 'main', 'data-kind="month"')}</article></div>
+      ${card('Past reviews', `<div class="list">${[...S.reviews].sort((a, b) => b.period.localeCompare(a.period)).map(r => `<button type="button" class="item" data-act="review" data-id="${esc(r.id)}"><span class="grow"><span class="b">${r.kind === 'week' ? 'Week of ' + fdate(r.period) : r.kind === 'year' ? `${r.period.slice(0, 4)} year review` : fdate(r.period, MONTH)}</span><span class="meta">${r.score ? `<span class="pill on">${r.score} / 10</span>` : ''}<span class="grow clip">${esc(r.a.find(Boolean) || '')}</span></span></span></button>`).join('') || empty('Your finished reviews will collect here.')}</div>`)}`;
+    }
+    if (sub === 'report' || sub === 'year') {
+      const y = sub === 'year', p = y ? String(S.year) : repOf || t.slice(0, 7), s = stats(p);
+      const rv = S.reviews.find(r => r.kind === (y ? 'year' : 'month') && r.period === (y ? `${p}-01-01` : `${p}-01`));
+      const months = y ? Array.from({ length: 12 }, (_, k) => [k, stats(`${p}-${pad(k + 1)}`)]) : [];
+      return `${sec('progress', y ? `Your ${p} journey, from the first day to the last. Keep it, print it, celebrate it.` : 'An end-of-month look at how you lived.', btn('print', 'Print or save as PDF', 'print'))}${tabs}
+      ${y ? '' : `<div class="nav2 noprint">${btn('rep-go', ic('left'), '', 'icon', 'data-n="-1" aria-label="Previous month"')}<span class="num">${fdate(p + '-01', MONTH)}</span>${btn('rep-go', ic('right'), '', 'icon', 'data-n="1" aria-label="Next month"')}</div>`}
+      <section class="report"><div class="report-head"><p class="eyebrow">Intentional ME ${EDITION} · ${y ? 'Year-end review' : 'Monthly report'}</p><h2 class="big">${y ? `My ${p}` : fdate(p + '-01', MONTH)}</h2><p class="mute">${esc(S.name)}${S.word ? ` · My word: ${esc(S.word)}` : ''}</p></div>
+      <div class="stats">${stat('Tasks done', s.tasks)}${stat('Habits kept', s.habits + '%')}${stat('Journal days', s.journal)}${stat('Bible reading days', s.bible)}${stat('Prayers written', s.prayers, s.answered ? `${s.answered} answered` : '')}${stat('Books finished', s.books.length)}${stat('Money in', cash(s.in))}${stat('Money out', cash(s.out), '', 'hi')}</div>
+      ${y ? `<article class="card"><h2>Month by month</h2><div class="chart" role="img" aria-label="Habits kept each month">${months.map(([k, m]) => `<div title="${fdate(`${p}-${pad(k + 1)}-01`, { month: 'long' })}: ${m.habits}% habits, ${m.tasks} tasks"><div class="cols"><i style="height:${m.habits}%"></i></div>${'JFMAMJJASOND'[k]}</div>`).join('')}</div><p class="sm mute">Share of daily habits kept each month.</p></article>` : ''}
+      <div class="grid">${card('Goals', `<p class="sm mute">${s.done} of ${S.goals.length} completed · ${s.goals}% overall</p>${S.goals.map(g => `<div><div class="between sm"><span>${esc(g.title)}</span><b>${goalPct(g)}%</b></div>${bar(goalPct(g))}</div>`).join('') || empty('No goals set.')}`)}
+        ${card('Achievements', `<div class="list">${s.wins.map(w => `<div class="item"><span class="grow"><span class="b">${esc(w.text)}</span><span class="meta"><span>${fdate(w.date)}</span><span class="pill">${esc(WIN_KINDS.find(k => k[0] === w.kind)[1])}</span></span></span></div>`).join('') || empty('No achievements recorded yet.')}</div>${s.books.length ? `<p class="sm"><b>Books finished:</b> ${s.books.map(b => esc(b.title)).join(', ')}</p>` : ''}`, 'blush')}</div>
+      ${card(y ? 'My year-end reflection' : 'My monthly reflection', rv ? `${rv.score ? `<p><span class="pill on">${rv.score} / 10</span></p>` : ''}${rv.a.map((a, i) => a ? `<p class="sm"><b>${esc(QUESTIONS[y ? 'year' : 'month'][i])}</b><br>${esc(a)}</p>` : '').join('')}` : '<p class="sm mute">Not written yet.</p>', 'soft', `<button type="button" class="link noprint" data-act="review" data-kind="${y ? 'year' : 'month'}" data-p="${y ? p + '-01-01' : p + '-01'}">${rv ? 'Edit' : 'Write it now'}</button>`)}</section>`;
+    }
+    const s = stats(String(S.year)), m = t.slice(0, 7);
+    return `${sec('progress', 'Goal completion, habit consistency and the wins along the way.')}${tabs}
+    <div class="stats">${stat('Goals', s.goals + '%', `${s.done} of ${S.goals.length} complete`, 'hi')}${stat('Habits, last 30 days', habitRate(plus(t, -29), t) + '%', 'consistency')}${stat('Tasks this month', stats(m).tasks, 'completed')}${stat('Achievements', S.wins.length, 'recorded')}</div>
+    <div class="grid">${card('My goals', S.goals.map(g => `<div><div class="between sm"><span>${esc(g.title)}</span><b>${goalPct(g)}%</b></div>${bar(goalPct(g))}</div>`).join('') || empty('No goals yet.'), '', '<a class="link" href="#goals">All goals</a>')}
+      ${card('Habit consistency', `${dots(30)}${S.habits.map(h => { let n = 0; for (let i = 0; i < 30; i++) if ((S.habitLog[plus(t, -i)] || []).includes(h.id)) n++; return `<div><div class="between sm"><span>${esc(h.name)}</span><b>${pct(n, 30)}%</b></div>${bar(pct(n, 30))}</div>`; }).join('')}`)}</div>
+    ${card('Habit heatmap', heatmap(), '', '<span class="sm mute">Like a year of commits, but for your life</span>')}
+    <div class="grid three">${stat('Journal days this year', s.journal)}${stat('Bible reading days', s.bible)}${stat('Books finished', s.books.length)}</div>
+    <div class="grid"><a class="card notice-card" href="#progress/report"><h2>Monthly report</h2><p class="sm mute">Your month in numbers, ready to print.</p>${ic('arrow')}</a><a class="card notice-card" href="#progress/year"><h2>${S.year} year-end review</h2><p class="sm mute">Your whole journey in one place.</p>${ic('arrow')}</a></div>`;
+  },
+  word() {
+    const [w, say] = daily(WORDS, -1);
+    return `${sec('word', 'A new word, a new thought and a verse each day. Small seeds for a growing mind.')}
+    <div class="grid">${wordCard(true)}<div class="stack">${thoughtCard()}${verseCard()}</div></div>
+    <p class="sm mute">Yesterday’s word: <b>${esc(w)}</b> /${esc(say)}/</p>`;
+  },
+  reading() {
+    const cols = [['reading', 'Currently reading'], ['want', `To read in ${S.year}`], ['done', 'Completed']];
+    return `${sec('reading', 'Books to read, books on the go and the lessons they leave behind.', btn('book-add', 'Add a book', 'plus', 'main'))}
+    <div class="stats">${stat('Completed', S.books.filter(b => b.status === 'done').length, `in ${S.year}: ${S.books.filter(b => b.status === 'done' && b.end.startsWith(String(S.year))).length}`, 'hi')}${stat('Reading now', S.books.filter(b => b.status === 'reading').length)}${stat('On my list', S.books.filter(b => b.status === 'want').length)}</div>
+    <div class="grid three">${cols.map(([k, l]) => card(l, `<div class="list">${S.books.filter(b => b.status === k).map(b => `<button type="button" class="item book" data-act="book-add" data-id="${esc(b.id)}"><span class="spine"></span><span class="grow"><span class="b">${esc(b.title)}</span><span class="meta">${esc(b.author)}${b.end ? ` · finished ${fdate(b.end)}` : ''}</span>${b.lesson ? `<span class="meta">💡 ${esc(b.lesson)}</span>` : ''}</span></button>`).join('') || empty('Nothing here yet.')}</div>`, k === 'reading' ? 'glow' : '')).join('')}</div>`;
+  },
+  boundaries() {
+    const q = [['attention', 'What deserves my attention?', 'The people, goals and things that get my best energy.'], ['stop', 'What must I stop tolerating?', 'Habits, situations or treatment I will no longer accept.'], ['distract', 'What distractions must I eliminate?', 'What steals my time and focus.'], ['limits', 'Which relationships and activities need boundaries?', 'Where I need to say no, or say less.']];
+    return `${sec('boundaries', 'Boundaries protect your priorities. Decide once, then live by it.')}
+    <div class="grid">${q.map(([k, l, s], i) => `<article class="card ${i % 3 ? '' : 'glow'}"><label class="field"><span class="b">${l}</span><span class="sm mute">${s}</span><textarea class="tall" data-bound="${k}">${esc(S.bounds[k])}</textarea></label></article>`).join('')}</div>
+    <a class="notice" href="#ideas"><span>${ic('ideas')}<span><b>Tempted by a new idea?</b> Park it, and stay with what you chose.</span></span><span class="btn">Idea parking lot</span></a>`;
+  },
+  wins() {
+    const done = S.goals.filter(g => goalPct(g) >= 100 && !S.wins.some(w => w.goal === g.id));
+    const byMonth = [...S.wins].sort((a, b) => b.date.localeCompare(a.date)).reduce((m, w) => { const k = w.date.slice(0, 7); (m[k] ||= []).push(w); return m; }, {});
+    return `${sec('wins', 'Milestones, completed goals, new skills, breakthroughs and things you are proud of.', btn('win', 'Add an achievement', 'plus', 'main'))}
+    <div class="stats">${WIN_KINDS.map(([k, l]) => stat(l, S.wins.filter(w => w.kind === k).length)).join('')}</div>
+    ${done.length ? card('Completed goals to celebrate', `<div class="list">${done.map(g => `<div class="item on"><span class="grow b">🎉 ${esc(g.title)}</span>${btn('win-goal', 'Add to my wins', '', 'main', `data-id="${esc(g.id)}"`)}</div>`).join('')}</div>`, 'glow') : ''}
+    ${Object.keys(byMonth).length ? Object.entries(byMonth).map(([m, l]) => `<h2 class="sechead">${fdate(m + '-01', MONTH)}</h2><div class="grid fill">${l.map(w => `<button type="button" class="card win" data-act="win" data-id="${esc(w.id)}"><span class="pill">${esc(WIN_KINDS.find(k => k[0] === w.kind)[1])}</span><h3>${esc(w.text)}</h3><span class="sm mute">${fdate(w.date, LONG)}</span></button>`).join('')}</div>`).join('') : empty('Every win counts. Record your first one, however small.')}`;
+  },
+  reset() {
+    const t = today(), m = resetOf || t.slice(0, 7), prev = shiftMonth(m, -1), r = S.resets[m] || {}, last = S.resets[prev], ps = stats(prev);
+    const f = (k, l, s) => `<label class="field"><span class="b">${l}</span>${s ? `<span class="sm mute">${s}</span>` : ''}<textarea data-reset="${k}" data-m="${m}">${esc(r[k])}</textarea></label>`;
+    return `${sec('reset', 'At the start of each month: look back, then choose on purpose.')}
+    <div class="nav2">${btn('reset-shift', ic('left'), '', 'icon', 'data-n="-1" aria-label="Previous month"')}<span class="num">${fdate(m + '-01', MONTH)}</span>${btn('reset-shift', ic('right'), '', 'icon', 'data-n="1" aria-label="Next month"')}</div>
+    <div class="grid side"><div class="stack">
+      <article class="card glow"><p class="eyebrow">Step 1 · Look back at ${fdate(prev + '-01', { month: 'long' })}</p>
+        <div class="stats mini">${stat('Tasks done', ps.tasks)}${stat('Habits kept', ps.habits + '%')}${stat('Journal days', ps.journal)}${stat('Wins', ps.wins.length)}</div>
+        ${last?.targets ? `<p class="sm"><b>Last month’s targets:</b> ${esc(last.targets)}</p>` : ''}
+        ${f('review', 'Review my previous goals', 'What moved, what stalled, and why?')}</article>
+      <article class="card"><p class="eyebrow">Step 2 · Choose for ${fdate(m + '-01', { month: 'long' })}</p>
+        ${f('intent', 'My intentions for this month', 'Who do I want to be this month?')}
+        ${f('targets', 'My monthly targets', 'Measurable results: numbers, dates, finish lines.')}
+        ${f('priorities', 'My priorities', 'The few things that come first.')}
+        ${f('plan', 'My action plan', 'The first steps, and when I’ll take them.')}<p class="sm mute">Saved as you type.</p></article></div>
+      ${card('My goals right now', S.goals.map(g => `<div><div class="between sm"><span>${esc(g.title)}</span><b>${goalPct(g)}%</b></div>${bar(goalPct(g))}</div>`).join('') || empty('No goals yet.'), 'soft', '<a class="link" href="#goals">Update</a>')}</div>`;
   },
   ideas() {
-    return `${head('Idea parking lot', 'A good idea will still be good later. Park it here and stay with what you chose.', btn('idea', 'Park an idea', 'ideas', 'main'))}
-    <div class="grid"><div class="list" style="align-content:start">${S.ideas.map(x => `<button type="button" class="item" data-act="idea" data-id="${esc(x.id)}"><span class="grow"><span class="b">${esc(x.title)}</span><span class="meta"><span class="pill">${{ doing: 'Doing it', no: 'Not doing it' }[x.status] || 'Parked'}</span><span>${fdate(x.date)}</span></span>${x.away ? `<span class="meta">Would pull me from: ${esc(x.away)}</span>` : ''}</span></button>`).join('') || '<p class="empty">Nothing parked yet.</p>'}</div>
-    <article class="card blush"><h2>Before you say yes</h2><ol><li>Does this serve a goal I set for ${S.year}?</li><li>What would I stop doing to make room?</li><li>What proof do I have that it could work?</li><li>What happens if I wait three months?</li></ol></article></div>`;
+    return `${sec('ideas', 'A good idea will still be good later. Park it here and stay with what you chose.', btn('idea', 'Park an idea', 'ideas', 'main'))}
+    <div class="grid"><div class="list" style="align-content:start">${S.ideas.map(x => `<button type="button" class="item" data-act="idea" data-id="${esc(x.id)}"><span class="grow"><span class="b">${esc(x.title)}</span><span class="meta"><span class="pill">${{ doing: 'Doing it', no: 'Not doing it' }[x.status] || 'Parked'}</span><span>${fdate(x.date)}</span></span>${x.away ? `<span class="meta">Would pull me from: ${esc(x.away)}</span>` : ''}</span></button>`).join('') || empty('Nothing parked yet.')}</div>
+    ${card('Before you say yes', `<ol><li>Does this serve a goal I set for ${S.year}?</li><li>What would I stop doing to make room?</li><li>What proof do I have that it could work?</li><li>What happens if I wait three months?</li></ol>`, 'blush')}</div>`;
   },
   book() {
     const c = esc(BOOKING.coach);
-    return `${head('Book a session', `Some things move faster with someone beside you. Choose a time to talk with ${c}.`)}
-    <div class="grid"><article class="card blush"><h2>Time with ${c}</h2><p>Pick a day and time that suit you. Booking opens in a new tab.</p>
-      <a class="btn main" href="${esc(BOOKING.url)}" target="_blank" rel="noopener noreferrer">${ic('week')}See available times</a>
+    return `${head('Book a session', `Some things move faster with someone beside you. Choose a time to talk with ${c}.`, '', 'My Space')}
+    <div class="grid"><article class="card glow"><h2>Time with ${c}</h2><p>Pick a day and time that suit you. Booking opens in a new tab.</p>
+      <a class="btn main" href="${esc(BOOKING.url)}" target="_blank" rel="noopener noreferrer">${ic('planner')}See available times</a>
       <p class="sm mute">Your planner stays private. Nothing in it is sent with your booking.</p></article>
-    <article class="card"><h2>Before you talk</h2><ol><li>What do I most want to be different?</li><li>Which of my ${S.year} goals feels stuck, and why?</li><li>What have I already tried?</li><li>What would make this session worth it?</li></ol><a class="link" href="#goals">Look over my goals</a></article></div>`;
+    ${card('Before you talk', `<ol><li>What do I most want to be different?</li><li>Which of my ${S.year} goals feels stuck, and why?</li><li>What have I already tried?</li><li>What would make this session worth it?</li></ol><a class="link" href="#goals">Look over my goals</a>`)}</div>`;
   },
   settings() {
-    const list = (k, title, ph) => `<article class="card"><h2>${title}</h2><div>${S[k].map((x, i) => `<div class="edit"><span class="grow">${esc(x.name ?? x)}</span><button type="button" class="x" data-act="list-x" data-k="${k}" data-i="${i}" aria-label="Remove ${esc(x.name ?? x)}">×</button></div>`).join('')}</div>
-      <form class="quick" data-form="list" data-k="${k}"><input name="v" maxlength="60" required placeholder="${ph}" aria-label="${ph}"><button class="btn" aria-label="Add">${ic('plus')}</button></form></article>`;
-    const field = (l, el) => `<label class="field"><span>${l}</span>${el}</label>`, y = new Date().getFullYear();
-    return `${head('My settings', 'Shape it around your life. You can change anything, any time.')}<div class="grid">${accountCard()}
-    <article class="card"><h2>About me</h2>
-      ${field('My first name', `<input data-set="name" maxlength="40" value="${esc(S.name)}">`)}
-      ${field('My word for the year', `<input data-set="word" maxlength="40" value="${esc(S.word)}">`)}
-      ${field('My vision for the year', `<textarea data-set="vision">${esc(S.vision)}</textarea>`)}
-      ${field('Year I’m planning', `<select data-set="year">${opts([...new Set([y, y + 1, y + 2, S.year])].sort().map(String), String(S.year))}</select>`)}
+    const list = (k, title, ph) => card(title, `<div>${S[k].map((x, i) => `<div class="edit"><span class="grow">${esc(x.name ?? x)}</span><button type="button" class="x" data-act="list-x" data-k="${k}" data-i="${i}" aria-label="Remove ${esc(x.name ?? x)}">×</button></div>`).join('')}</div>${quick('list', ph, `data-k="${k}"`)}`);
+    const field = (l, el) => `<label class="field"><span>${l}</span>${el}</label>`;
+    return `${head('My settings', 'Shape it around your life. You can change anything, any time.', '', 'My Space')}<div class="grid">${accountCard()}
+    ${card('About me', `${field('My first name', `<input data-set="name" maxlength="40" value="${esc(S.name)}">`)}
+      ${field(`My word for ${S.year}`, `<input data-set="word" maxlength="40" value="${esc(S.word)}">`)}
+      ${field(`My vision for ${S.year}`, `<textarea data-set="vision">${esc(S.vision)}</textarea>`)}
       ${field('My currency', `<select data-set="currency">${currencyOpts(S.currency)}</select>`)}
-      ${field('Daily Bible verse', `<select data-set="verse">${opts([['1', 'Show it on my home page'], ['', 'No, thank you']], S.verse ? '1' : '')}</select>`)}</article>
-    <article class="card"><h2>My photo</h2>${face(true)}<div class="row">${btn('photo', S.photo ? 'Change my photo' : 'Add my photo', 'camera', 'main')}${S.photo ? btn('photo-x', 'Remove') : ''}</div>
-      <p class="sm mute">Your photo is made smaller and never leaves this device.</p><h2 style="margin-top:28px">My colours</h2>${themes(S.theme)}</article>
+      ${field('Daily Bible verse', `<select data-set="verse">${opts([['1', 'Show it on my home page'], ['', 'Show an affirmation instead']], S.verse ? '1' : '')}</select>`)}`)}
+    ${card('My photo and look', `${face(true)}<div class="row">${btn('photo', S.photo ? 'Change my photo' : 'Add my photo', 'camera', 'main')}${S.photo ? btn('photo-x', 'Remove') : ''}</div>
+      <p class="sm mute">Your photo is made smaller before it is saved.</p><h2 style="margin-top:20px">My colours</h2>${themes(S.theme)}<h2 style="margin-top:20px">Light or dark</h2>${looks(S.look)}`)}
     ${list('areas', 'Life areas', 'Add a life area')}${list('habits', 'Daily habits', 'Add a habit')}
-    <article class="card"><h2>Daily rhythm</h2><div class="list">${S.rhythm.map((x, i) => `<div class="edit"><input type="time" data-rhythm="time" data-i="${i}" value="${esc(x.time)}" aria-label="Time"><input data-rhythm="text" data-i="${i}" maxlength="80" value="${esc(x.text)}" aria-label="What happens at ${esc(x.time)}"><button type="button" class="x" data-act="list-x" data-k="rhythm" data-i="${i}" aria-label="Remove ${esc(x.text)}">×</button></div>`).join('')}</div>${btn('rhythm-add', 'Add a block', 'plus')}</article>
-    <article class="card blush"><h2>Back up and restore</h2><p class="sm">${linked() ? 'Your planner is saved to your account automatically. You can also download your own copy whenever you like.' : 'Your planner is stored only in this browser, on this device. Clearing your browser or losing your phone would erase it. Save a backup each week and keep it somewhere safe, like your email or cloud drive.'}</p>
-      <p class="sm b">Last backup: ${S.lastBackup ? fdate(S.lastBackup, LONG) : 'never'}</p><div class="row">${btn('backup', 'Download my backup', '', 'main')}${btn('restore', 'Restore from a backup')}</div></article>
-    <article class="card"><h2>Daily reminders</h2><p class="sm">Put two daily alerts in your phone’s own calendar. They work without internet.</p>
+    ${card('Back up and restore', `<p class="sm">${linked() ? 'Your planner is saved to your account automatically. You can also download your own copy whenever you like.' : 'Your planner is stored only in this browser, on this device. Clearing your browser or losing your phone would erase it. Save a backup each week and keep it somewhere safe, like your email or cloud drive.'}</p>
+      <p class="sm b">Last backup: ${S.lastBackup ? fdate(S.lastBackup, LONG) : 'never'}</p><div class="row">${btn('backup', 'Download my backup', '', 'main')}${btn('restore', 'Restore from a backup')}</div>`, 'blush')}
+    ${card('Daily reminders', `<p class="sm">Put two daily alerts in your phone’s own calendar. They work without internet.</p>
       <div class="row">${['Plan my day', 'Close my day'].map((l, i) => field(l, `<input type="time" data-remind="${i}" value="${esc(S.remind[i])}">`)).join('')}</div>${btn('calendar', 'Add to my calendar', '', 'main')}
-      <p class="sm mute">Open the downloaded file with your calendar app. If it won’t open, two daily alarms do the same job.</p></article>
-    <article class="card"><h2>Install on your phone</h2><p class="sm"><b>iPhone:</b> open this page in Safari, tap Share, then “Add to Home Screen”.</p><p class="sm"><b>Android:</b> open it in Chrome, tap the three dots, then “Install app” or “Add to Home screen”.</p><p class="sm mute">After that it opens like any app, even offline.</p></article>
-    <article class="card"><h2>Start again</h2><p class="sm">Looking at the sample never touches your own planner. ${linked() && Sync.me.user ? 'Deleting your account removes your planner, pictures and every saved copy for good.' : 'Erasing removes your planner from this device for good.'}</p><div class="row">${mode === 'own' ? btn('sample', 'Show sample data') : ''}${linked() && Sync.me.user ? (mode === 'own' ? btn('delete-account', 'Delete my account', '', 'danger') : '') : btn('erase', 'Erase everything', '', 'danger')}</div></article></div>`;
+      <p class="sm mute">Open the downloaded file with your calendar app. If it won’t open, two daily alarms do the same job.</p>`)}
+    ${card('Install on your phone', '<p class="sm"><b>iPhone:</b> open this page in Safari, tap Share, then “Add to Home Screen”.</p><p class="sm"><b>Android:</b> open it in Chrome, tap the three dots, then “Install app” or “Add to Home screen”.</p><p class="sm mute">After that it opens like any app, even offline.</p>')}
+    ${card('Start again', `<p class="sm">Looking at the sample never touches your own planner. ${linked() && Sync.me.user ? 'Deleting your account removes your planner, pictures and every saved copy for good.' : 'Erasing removes your planner from this device for good.'}</p><div class="row">${mode === 'own' ? btn('sample', 'Show sample data') : ''}${linked() && Sync.me.user ? (mode === 'own' ? btn('delete-account', 'Delete my account', '', 'danger') : '') : btn('erase', 'Erase everything', '', 'danger')}</div>`)}</div>`;
   },
 };
+function affirmCard() {
+  const a = daily(S.affirm);
+  return a ? `<article class="card declare small"><p class="eyebrow">Today’s affirmation</p><blockquote>${esc(a.text)}</blockquote><a class="link" href="#affirm">Speak life</a></article>` : thoughtCard();
+}
 
 /* ---------- account ---------- */
 const linked = () => !!Sync.link();
 function accountCard() {
   const u = Sync.me.user, l = Sync.link();
   if (!Sync.me.ready || mode !== 'own') return '';
-  if (u) return `<article class="card blush"><h2>My account</h2><p>Signed in as <b>${esc(u.email)}</b></p><p class="sm mute" data-saved></p><div class="row">${Sync.me.state === 'choose' ? btn('choose', 'Finish connecting', '', 'main') : btn('copies', 'See earlier copies')}${btn('signout', 'Sign out')}</div><p class="sm"><a class="link" href="privacy.html">Privacy</a></p></article>`;
-  return `<article class="card blush"><h2>${l ? 'Sign in again' : 'Keep my planner safe'}</h2><p class="sm">${l ? `You were signed out of ${esc(l.user.email)}. Your planner is still here, but new changes are only on this device until you sign in.` : 'Sign in and your planner saves to your account by itself. If you lose your phone or clear your browser, it will still be there.'}</p>${btn('signin', 'Sign in with Google', '', 'main')}<p class="sm"><a class="link" href="privacy.html">How your information is used</a></p></article>`;
+  if (u) return card('My account', `<p>Signed in as <b>${esc(u.email)}</b></p><p class="sm mute" data-saved></p><div class="row">${Sync.me.state === 'choose' ? btn('choose', 'Finish connecting', '', 'main') : btn('copies', 'See earlier copies')}${btn('signout', 'Sign out')}</div><p class="sm"><a class="link" href="privacy.html">Privacy</a></p>`, 'glow');
+  return card(l ? 'Sign in again' : 'Keep my planner safe', `<p class="sm">${l ? `You were signed out of ${esc(l.user.email)}. Your planner is still here, but new changes are only on this device until you sign in.` : 'Sign in and your planner saves to your account by itself. If you lose your phone or clear your browser, it will still be there.'}</p>${btn('signin', 'Sign in with Google', '', 'main')}<p class="sm"><a class="link" href="privacy.html">How your information is used</a></p>`, 'glow');
 }
 function savedText() {
   if (mode === 'sample') return 'Sample data on this device';
   if (!Sync.me.user) return linked() ? (Sync.me.state === 'offline' ? 'Offline. Saved on this device' : 'Signed out. Saved on this device') : 'Saved on this device only';
   return { idle: 'Saved to your account', saving: 'Saving…', offline: 'Offline. Will save when you reconnect', choose: 'Finish connecting in Settings', full: 'Too large for your account. Remove a picture', error: 'Saved here. Retrying your account' }[Sync.me.state];
 }
-function showSaved() { $('#where').textContent = savedText(); document.querySelectorAll('[data-saved]').forEach(e => { e.textContent = savedText(); }); }
+function showSaved() { $('#where').textContent = savedText(); $('#where').title = savedText(); document.querySelectorAll('[data-saved]').forEach(e => { e.textContent = savedText(); }); }
 
 /* ---------- drawing ---------- */
 const showing = k => k !== 'book' || /^https:\/\//.test(BOOKING.url);
-const page = () => { const h = location.hash.slice(1); return Object.hasOwn(VIEW, h) && showing(h) ? h : 'home'; };
+function route() {
+  let [p, sub] = location.hash.slice(1).split('/');
+  if (Object.hasOwn(ALIAS, p)) [p, sub] = ALIAS[p].split('/');
+  return Object.hasOwn(VIEW, p) && showing(p) ? [p, sub] : ['home'];
+}
+const tabOf = p => TABS.some(t => t[0] === p) ? p : ['settings', 'book'].includes(p) || SECTIONS[p] ? 'space' : 'home';
 let drawnDay;
-function paint(theme) {
-  const [, accent, soft, blush, deep = accent, second = '#77736b'] = THEMES[theme], r = document.documentElement.style;
-  r.setProperty('--accent', accent);
-  r.setProperty('--soft', soft);
-  r.setProperty('--blush', blush);
-  r.setProperty('--deep', deep);
-  r.setProperty('--second', second);
+function paint(theme, look) {
+  const [, accent, second, on = '#fff'] = THEMES[theme], r = document.documentElement;
+  r.style.setProperty('--accent', accent);
+  r.style.setProperty('--second', second);
+  r.style.setProperty('--on-accent', on);
+  r.dataset.theme = look;
+  const dark = look === 'dark' || (look === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
+  document.querySelector('meta[name=theme-color]').content = dark ? '#060606' : '#f4f3ef';
 }
 function fit(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
 function drawTasks() {
@@ -497,23 +959,29 @@ function drawTasks() {
   $('#tasks').innerHTML = S.tasks.filter(x => tabs[filter.tab][1](x)
     && (!q || `${x.title} ${x.notes || ''}`.toLowerCase().includes(q))
     && (!filter.area || x.area === filter.area)
-    && (!filter.prio || x.priority === filter.prio)).sort(order).map(taskRow).join('') || '<p class="empty">Nothing here.</p>';
+    && (!filter.prio || x.priority === filter.prio)).sort(order).map(taskRow).join('') || empty('Nothing here.');
 }
 function render() {
-  const p = page(), main = $('#main'), a = document.activeElement;
+  const [p, sub] = route(), main = $('#main'), a = document.activeElement, tab = tabOf(p);
   // Remember which control had keyboard focus, so a redraw doesn't lose it.
   const spot = a && main.contains(a) && a.dataset.act ? `[data-act="${a.dataset.act}"]` + ['id', 'i', 'q', 'k', 'n'].filter(k => a.dataset[k] !== undefined).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join('') : '';
   drawnDay = today();
-  paint(S.theme);
-  document.title = (p === 'home' ? '' : PAGES[p] + ' · ') + 'Intentional ME';
+  paint(S.theme, S.look);
+  document.title = (p === 'home' ? '' : PAGES[p] + ' · ') + `Intentional ME ${EDITION}`;
   const notice = mode === 'sample' ? `<div class="notice"><span><b>This is sample data.</b> Explore freely, none of it is real.</span>${btn('own', localStorage.getItem(KEY.own) ? 'Back to my planner' : 'Start my own planner', '', 'main')}</div>` : '';
   const safe = mode === 'own' && p === 'home' && Sync.me.ready && !Sync.me.user && Sync.me.state !== 'offline' ? `<div class="notice"><span><b>${linked() ? 'You’ve been signed out.' : 'Your planner is only on this device.'}</b> Sign in so you never lose it.</span>${btn('signin', 'Sign in with Google', '', 'main')}</div>` : '';
-  main.innerHTML = notice + safe + VIEW[p]();
-  if (p === 'tasks') drawTasks();
+  main.innerHTML = notice + safe + VIEW[p](sub);
+  main.dataset.page = p;
+  if (p === 'time' && sub === 'priorities') drawTasks();
   main.querySelectorAll('.top textarea').forEach(fit);
-  $('#nav').innerHTML = Object.entries(PAGES).filter(([k]) => showing(k)).map(([k, l]) => `${k === 'settings' ? '<hr>' : ''}<a href="#${k}" ${k === p ? 'aria-current="page"' : ''}>${ic(k)}${l}</a>`).join('');
-  const menu = $('#app').classList.contains('menu');
-  $('#tabs').innerHTML = ['home', 'today', 'tasks', 'goals'].map(k => `<a href="#${k}" ${k === p && !menu ? 'aria-current="page"' : ''}>${ic(k)}${k === 'tasks' ? 'To-do' : PAGES[k]}</a>`).join('') + `<button type="button" data-act="menu" aria-expanded="${menu}">${ic('more')}More</button>`;
+  const inSection = SECTIONS[p] && !TABS.some(t => t[0] === p);
+  $('#nav').innerHTML = TABS.map(([k, l]) => `<a href="#${k}" ${k === p || (k === 'space' && ['book', 'settings'].includes(p)) ? 'aria-current="page"' : ''}>${l}</a>`).join('');
+  $('#megabtn').classList.toggle('on', !!inSection);
+  $('#mega').innerHTML = `<div class="megagrid">${EXPERIENCES.map(([e, name, lead]) => `<div class="megacol x-${e}"><p class="megahead">${name}<span>${lead}</span></p>${Object.keys(SECTIONS).filter(s => SECTIONS[s][2] === e).map(s => `<a href="#${s}" ${s === p ? 'aria-current="page"' : ''}><span class="ico sm-ico">${ic(s)}</span><span><b>${esc(SECTIONS[s][0])}</b><small>${esc(SECTIONS[s][1])}</small></span></a>`).join('')}</div>`).join('')}</div>
+    <div class="megafoot"><span class="sm mute" data-saved></span><a class="link" href="#settings">My settings</a></div>`;
+  $('#me').innerHTML = S.photo ? `<img src="${S.photo}" alt="">` : esc((S.name || 'Me')[0].toUpperCase());
+  $('#me').setAttribute('aria-current', p === 'space' ? 'page' : 'false');
+  $('#tabs').innerHTML = TABS.map(([k, l]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}>${ic(k)}<span>${l}</span></a>`).join('');
   showSaved();
   if (spot) main.querySelector(spot)?.focus({ preventScroll: true });
 }
@@ -531,7 +999,45 @@ function control(f) {
     : `<input ${at} type="${f.type || 'text'}" maxlength="200" value="${esc(v)}">`;
   return `<label class="field ${f.half ? 'half' : ''}"><span>${esc(f.label)}</span>${el}</label>`;
 }
+function openSheet(html, cls = '') {
+  if (dlg.open) dlg.close();
+  dlg.className = cls;
+  dlg.innerHTML = `<div class="sheet-in">${html}</div>`;
+  dlg.showModal();
+}
+// Search and quick add, opened with "/" or Ctrl+K.
+let palItems = [], palSel = 0;
+function palList(raw) {
+  const q = raw.trim().toLowerCase(), go = (label, hint, icon, run) => ({ label, hint, icon, run });
+  const nav = h => () => { location.hash = h; };
+  const acts = [
+    go('Add a to-do', 'Daily Intentions', 'plus', () => ACT.task({})),
+    go('Log money', 'Financial Goals', 'money', () => ACT.money({})),
+    go('Add a goal', 'My Goals', 'goals', () => ACT.goal({})),
+    go('Add an important date', 'My 2027 Planner', 'planner', () => ACT.event({})),
+    go('Write in my journal', 'My Journal', 'journal', () => ACT['jr-open']()),
+    go('Add an achievement', 'My Achievements', 'wins', () => ACT.win({})),
+    go('Park an idea', 'Idea Parking Lot', 'ideas', () => ACT.idea({})),
+    go('Start a focus session', 'Focus timer', 'time', () => { location.hash = 'home'; ACT.timer({ k: 'start' }); }),
+    go('Add a widget', 'Home dashboard', 'home', () => { location.hash = 'home'; setTimeout(() => ACT['widget-gallery'](), 50); }),
+    go(S.look === 'light' ? 'Switch to dark mode' : 'Switch to light mode', 'Appearance', 'settings', () => commit(() => { S.look = S.look === 'light' ? 'dark' : 'light'; })),
+  ];
+  const pages = [go('Home', 'My dashboard', 'home', nav('home')), go('My Space', 'All sections', 'space', nav('space')), go('My settings', 'Name, colours, backup', 'settings', nav('settings')),
+    ...Object.entries(SECTIONS).map(([k, v]) => go(v[0], v[1], k, nav(k)))];
+  let l = [...acts, ...pages];
+  if (q) l = l.filter(x => `${x.label} ${x.hint}`.toLowerCase().includes(q));
+  if (q.length > 1) {
+    const p = parseTask(raw), hint = [p.due && p.due !== today() ? fdate(p.due, { weekday: 'short', day: 'numeric', month: 'short' }) : 'Today', p.area && '#' + p.area, p.priority !== 'medium' && p.priority + ' priority'].filter(Boolean).join(' · ');
+    const add = go(`Add to-do: “${p.title}”`, hint, 'plus', () => { if (commit(() => { S.tasks.push(newTask(p)); })) toast(`Added for ${p.due && p.due !== today() ? fdate(p.due, LONG) : 'today'}.`); });
+    l = l.length ? [...l.slice(0, 7), add] : [add];
+  }
+  return l.slice(0, 8);
+}
+function drawPal() {
+  $('#pl').innerHTML = palItems.map((x, i) => `<button type="button" class="pitem ${i === palSel ? 'sel' : ''}" data-act="pal-go" data-i="${i}" role="option" aria-selected="${i === palSel}"><span class="ico sm-ico">${ic(ICON[x.icon] ? x.icon : 'arrow')}</span><span class="grow"><b>${esc(x.label)}</b><small>${esc(x.hint)}</small></span><kbd>↵</kbd></button>`).join('') || empty('Nothing matches.');
+}
 function openForm({ title, sub, fields, saveLabel = 'Save', onSave, onDelete, onChange }) {
+  dlg.className = '';
   dlg.innerHTML = `<form novalidate><h2 id="dlg-title">${esc(title)}</h2>${sub ? `<p class="sm mute" style="margin-top:6px">${esc(sub)}</p>` : ''}
     <div class="form">${fields.map(control).join('')}<p class="err" role="alert" hidden></p></div>
     <div class="between" style="margin-top:22px"><span>${onDelete ? '<button type="button" class="btn danger" data-x="del">Delete</button>' : ''}</span><span class="row"><button type="button" class="btn" data-x="no">Cancel</button><button class="btn main">${esc(saveLabel)}</button></span></div></form>`;
@@ -562,11 +1068,20 @@ const ask = (title, sub, saveLabel, onSave) => openForm({ title, sub, fields: []
 // Save a form into a list: update the existing row, or add a new one.
 const put = (k, old, v) => commit(() => { const x = old && byId(k, old.id); x ? Object.assign(x, v) : S[k].unshift({ id: uid(), ...old, ...v }); });
 const drop = (k, old, what) => old && (() => commit(() => { S[k] = S[k].filter(x => x.id !== old.id); }, `${what} deleted.`));
-const areaOpts = cur => [['', 'No area'], ...new Set([...S.areas, ...(cur ? [cur] : [])])];
+const areaOpts = cur => [['', 'No area'], ...new Set([...S.areas, ...GOAL_KINDS, ...(cur ? [cur] : [])])];
 const editRoad = () => S.roadmap[S.year] = road();
+const QUESTIONS = {
+  week: ['What went well this week?', 'What was harder than it should have been?', 'What did I learn?', 'What are my three priorities for next week?'],
+  month: ['What am I proudest of this month?', 'What will I stop doing?', 'What will I start doing?', 'What will I keep doing?', 'Which three results matter most next month?'],
+  year: ['What am I most proud of this year?', 'How have I grown, spiritually and personally?', 'What did this year teach me?', 'What am I leaving behind?', 'Who do I want to thank?', 'What word do I carry into next year, and why?'],
+};
+function speak(text) {
+  if (!('speechSynthesis' in window)) return toast('Reading aloud isn’t available on this device.');
+  speechSynthesis.cancel();
+  speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { rate: .95 }));
+}
 
 const ACT = {
-  menu() { $('#app').classList.toggle('menu'); render(); },
   task(d) {
     const t = byId('tasks', d.id), v = t || { due: d.due || today(), priority: 'medium', status: 'todo', repeat: 'none' };
     openForm({
@@ -593,20 +1108,31 @@ const ACT = {
   'task-done'(d) { commit(() => { const t = byId('tasks', d.id); setDone(t, t.status !== 'done'); }); },
   'top-done'(d) { commit(() => { const t = S.top3[today()] = top3(today()); t[d.i].done = !t[d.i].done; }); },
   habit(d) { commit(() => { const l = S.habitLog[today()] || []; S.habitLog[today()] = l.includes(d.id) ? l.filter(x => x !== d.id) : [...l, d.id]; }); },
+  care(d) { commit(() => { const l = S.careLog[today()] || []; S.careLog[today()] = l.includes(d.id) ? l.filter(x => x !== d.id) : [...l, d.id]; }); },
   tab(d) { filter.tab = d.k; drawTasks(); $(`[data-act=tab][data-k=${d.k}]`).focus(); },
+  'goal-area'(d) { goalArea = d.k; render(); },
   'week-go'(d) { weekOf = +d.n ? plus(weekOf || monday(today()), +d.n) : null; render(); },
-  'month-go'(d) { const x = day((monthOf || today().slice(0, 7)) + '-01'); x.setMonth(x.getMonth() + +d.n); monthOf = iso(x).slice(0, 7); render(); },
+  'month-go'(d) { monthOf = shiftMonth(monthOf || today().slice(0, 7), +d.n); render(); },
+  'cal-go'(d) { calOf = shiftMonth(calOf || today().slice(0, 7), +d.n); render(); },
+  'cal-month'(d) { calOf = d.m; location.hash = 'planner/month'; },
+  'rep-go'(d) { repOf = shiftMonth(repOf || today().slice(0, 7), +d.n); render(); },
+  'reset-shift'(d) { resetOf = shiftMonth(resetOf || today().slice(0, 7), +d.n); render(); },
+  'reset-go'(d) { resetOf = d.m; location.hash = 'reset'; },
+  'jr-go'(d) { jrOf = +d.n && plus(jrOf || today(), +d.n) < today() ? plus(jrOf || today(), +d.n) : null; render(); },
+  'jr-day'(d) { jrOf = d.d; render(); window.scrollTo(0, 0); },
+  'jr-open'() { jrOf = null; location.hash = 'journal'; },
+  mood(d) { commit(() => { const e = S.journal[d.d] ||= {}; e.mood = e.mood === d.k ? '' : d.k; }); },
   focus() {
     const w = weekOf || monday(today()), f = S.focus[w] || [];
     openForm({ title: 'This week’s focus', sub: 'If only three things happened, which would make it a good week?', fields: [0, 1, 2].map(i => ({ k: 'f' + i, label: `Focus ${i + 1}`, value: f[i] })), onSave: o => commit(() => { S.focus[w] = [o.f0, o.f1, o.f2]; }) });
   },
   goal(d) {
-    const g = byId('goals', d.id), v = g || { by: `${S.year}-12-31`, steps: [] };
+    const g = byId('goals', d.id), v = g || { by: `${S.year}-12-31`, steps: [], area: d.area || '' };
     openForm({
       title: g ? 'Edit goal' : 'New goal', sub: 'Track it with a number, a list of steps, or both.', saveLabel: 'Save goal', onDelete: drop('goals', g, 'Goal'),
       fields: [
         { k: 'title', label: 'Goal', value: v.title, ph: 'e.g. Save for a family trip', req: 1 },
-        { k: 'area', label: 'Life area', type: 'select', options: areaOpts(v.area), value: v.area || '', half: 1 },
+        { k: 'area', label: 'Area', type: 'select', options: areaOpts(v.area), value: v.area || '', half: 1 },
         { k: 'by', label: 'Finish by', type: 'date', value: v.by, half: 1 },
         { k: 'target', label: 'Target number (optional)', type: 'num', value: v.target || '', half: 1 },
         { k: 'unit', label: 'Measured in', value: v.unit, ph: 'e.g. books, km, clients', half: 1 },
@@ -617,12 +1143,20 @@ const ACT = {
       onSave: o => {
         const pool = [...v.steps]; // keep ticks on steps whose wording didn't change
         o.steps = o.steps.split('\n').map(s => s.trim()).filter(Boolean).map(text => { const i = pool.findIndex(s => s.text === text); return { text, done: i > -1 ? !!pool.splice(i, 1)[0].done : false }; });
-        put('goals', g, o);
+        const before = g ? goalPct(g) : 0;
+        if (put('goals', g, o)) cheer(g ? byId('goals', g.id) : S.goals[0], before);
       },
     });
   },
-  progress(d) { const g = byId('goals', d.id); openForm({ title: 'Update progress', sub: g.title, fields: [{ k: 'now', label: `Where I am now (of ${num(g.target)} ${g.unit || ''})`, type: 'num', value: g.now }], onSave: o => put('goals', g, o) }); },
-  step(d) { commit(() => { const s = byId('goals', d.id).steps[d.i]; s.done = !s.done; }); },
+  progress(d) { const g = byId('goals', d.id), before = goalPct(g); openForm({ title: 'Update progress', sub: g.title, fields: [{ k: 'now', label: `Where I am now (of ${num(g.target)} ${g.unit || ''})`, type: 'num', value: g.now }], onSave: o => { if (put('goals', g, o)) cheer(byId('goals', g.id), before); } }); },
+  step(d) { const g = byId('goals', d.id), before = goalPct(g); if (commit(() => { const s = byId('goals', d.id).steps[d.i]; s.done = !s.done; })) cheer(byId('goals', d.id), before); },
+  'win-goal'(d) { const g = byId('goals', d.id); commit(() => { S.wins.unshift({ id: uid(), date: today(), kind: 'goal', text: g.title, goal: g.id }); }); toast('Added to your achievements. Well done!'); },
+  win(d) {
+    const w = byId('wins', d.id);
+    openForm({ title: w ? 'Edit achievement' : 'New achievement', sub: 'Big or small, it counts.', onDelete: drop('wins', w, 'Achievement'),
+      fields: [{ k: 'text', label: 'What did you achieve?', value: w?.text, req: 1 }, { k: 'kind', label: 'Kind', type: 'select', options: WIN_KINDS, value: w?.kind || 'milestone', half: 1 }, { k: 'date', label: 'Date', type: 'date', value: w?.date || today(), req: 1, half: 1 }],
+      onSave: o => put('wins', w, o) });
+  },
   money(d) {
     const m = byId('money', d.id), v = m || { type: 'out', date: today() };
     const cats = (t, cur) => { const l = t === 'in' ? CAT_IN : CAT_OUT; return cur && !l.includes(cur) ? [...l, cur] : l; };
@@ -639,44 +1173,68 @@ const ACT = {
       onSave: o => put('money', m, o),
     });
   },
+  budget() {
+    openForm({ title: 'My monthly budget', sub: 'Set a limit for the categories you want to watch. Leave the rest empty.',
+      fields: CAT_OUT.filter(c => c !== SAVING && c !== GIVING).map((c, i) => ({ k: 'c' + i, label: c, type: 'num', value: S.budget[c] || '', half: 1, cat: c })),
+      onSave: o => commit(() => { S.budget = Object.fromEntries(CAT_OUT.filter(c => c !== SAVING && c !== GIVING).map((c, i) => [c, o['c' + i]]).filter(([, v]) => v > 0)); }) });
+  },
   'money-goal'() {
     const g = S.moneyGoal || { from: today() };
     openForm({
-      title: 'My money goal', sub: `Everything logged to “${SAVING}” from the start date counts.`,
+      title: 'My savings target', sub: `Everything logged to “${SAVING}” from the start date counts.`,
       fields: [{ k: 'target', label: `Target (${symbol(S.currency)})`, type: 'num', value: g.target, req: 1, half: 1 }, { k: 'from', label: 'Count from', type: 'date', value: g.from, req: 1, half: 1 }],
       onSave: o => commit(() => { S.moneyGoal = o; }),
-      onDelete: S.moneyGoal && (() => commit(() => { S.moneyGoal = null; }, 'Money goal removed.')),
+      onDelete: S.moneyGoal && (() => commit(() => { S.moneyGoal = null; }, 'Savings target removed.')),
     });
+  },
+  event(d) {
+    const e = byId('events', d.id);
+    openForm({ title: e ? 'Edit date' : 'Important date', onDelete: drop('events', e, 'Date'),
+      fields: [{ k: 'title', label: 'What is it?', value: e?.title, ph: 'e.g. Mum’s birthday', req: 1 }, { k: 'date', label: 'Date', type: 'date', value: e?.date || d.date || today(), req: 1, half: 1 }, { k: 'note', label: 'Note', value: e?.note, half: 1 }],
+      onSave: o => put('events', e, o) });
+  },
+  'day-add'(d) {
+    openForm({ title: fdate(d.date, LONG), fields: [{ k: 'kind', label: 'Add', type: 'seg', value: 'task', options: [['task', 'A to-do'], ['event', 'An important date']] }, { k: 'title', label: 'What is it?', req: 1 }],
+      onSave: o => commit(() => {
+        if (o.kind === 'event') S.events.push({ id: uid(), date: d.date, title: o.title, note: '' });
+        else S.tasks.push({ id: uid(), title: o.title, area: '', due: d.date, priority: 'medium', status: 'todo', repeat: 'none', notes: '', doneAt: '' });
+      }) });
+  },
+  'cal-export'() {
+    const st = new Date().toISOString().replace(/[-:]|\.\d+/g, ''), clip = s => s.replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, ' ');
+    const ev = S.events.flatMap(e => ['BEGIN:VEVENT', `UID:${e.id}@intentional-me`, `DTSTAMP:${st}`, `DTSTART;VALUE=DATE:${e.date.replace(/-/g, '')}`, `DTEND;VALUE=DATE:${plus(e.date, 1).replace(/-/g, '')}`, `SUMMARY:${clip(e.title)}`, ...(e.note ? [`DESCRIPTION:${clip(e.note)}`] : []), 'END:VEVENT']);
+    download(`intentional-me-${S.year}-dates.ics`, 'text/calendar', ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Intentional ME//Planner//EN', ...ev, 'END:VCALENDAR', ''].join('\r\n'));
   },
   tile(d) {
     const b = byId('board', d.id), cap = { k: 'caption', label: 'Caption (optional)', value: b?.caption };
     openForm({
       title: b ? 'Edit tile' : 'Add words', onDelete: drop('board', b, 'Tile'),
-      fields: b?.img ? [cap] : [{ k: 'text', label: 'A goal, a phrase or a promise to yourself', type: 'area', value: b?.text, req: 1 }, { k: 'bg', label: 'Background', type: 'seg', options: [['soft', 'Soft'], ['accent', 'Accent'], ['bold', 'Bold']], value: b?.bg || 'soft' }, cap],
+      fields: b?.img ? [cap] : [{ k: 'text', label: 'A dream, a phrase or a promise to yourself', type: 'area', value: b?.text, req: 1 }, { k: 'bg', label: 'Background', type: 'seg', options: [['soft', 'Soft'], ['accent', 'Accent'], ['second', 'Second'], ['bold', 'Bold']], value: b?.bg || 'soft' }, cap],
       onSave: o => put('board', b, b ? o : { img: '', ...o }),
     });
+  },
+  async 'board-png'() {
+    try { download(`my-${S.year}-vision-board.png`, 'image/png', await boardImage()); }
+    catch { toast('The board could not be drawn on this device.'); }
   },
   mile(d) { commit(() => { const x = editRoad()[d.q].items.find(i => i.id === d.id); x.done = !x.done; }); },
   'mile-x'(d) { commit(() => { const q = editRoad()[d.q]; q.items = q.items.filter(i => i.id !== d.id); }, 'Milestone removed.'); },
   season(d) { openForm({ title: 'Name this season', fields: [{ k: 'name', label: `Q${+d.q + 1} is my season of…`, value: road()[d.q].name, req: 1 }], onSave: o => commit(() => { editRoad()[d.q].name = o.name; }) }); },
   review(d) {
     const t = today(), old = d.id && byId('reviews', d.id), kind = old ? old.kind : d.kind, wk = kind === 'week';
-    const p = old ? old.period : wk ? monday(t) : t.slice(0, 8) + '01';
+    const p = old ? old.period : d.p || (wk ? monday(t) : kind === 'year' ? `${S.year}-01-01` : t.slice(0, 8) + '01');
     const r = old || S.reviews.find(x => x.kind === kind && x.period === p);
-    const within = x => wk ? x >= p && x <= plus(p, 6) : x.startsWith(p.slice(0, 7));
-    const done = S.tasks.filter(x => x.status === 'done' && x.doneAt && within(x.doneAt)).length, m = inMonth(p.slice(0, 7));
-    let days = 0, ticks = 0;
-    for (let i = 0; i < 7 && plus(p, i) <= t; i++) { days++; ticks += kept(plus(p, i)); }
-    const qs = wk ? ['What went well this week?', 'What was harder than it should have been?', 'What did I learn?', 'What are my three priorities for next week?']
-      : ['What am I proudest of this month?', 'What will I stop doing?', 'What will I start doing?', 'What will I keep doing?', 'Which three results matter most next month?'];
+    const s = stats(kind === 'year' ? p.slice(0, 4) : p.slice(0, 7));
+    const done = wk ? S.tasks.filter(x => x.status === 'done' && x.doneAt >= p && x.doneAt <= plus(p, 6)).length : s.tasks;
+    const qs = QUESTIONS[kind];
     openForm({
-      title: wk ? 'Weekly review' : 'Monthly review',
-      sub: wk ? `Week of ${fdate(p)} · tasks done: ${done} · ${pct(ticks, days * S.habits.length)}% of habits kept` : `${fdate(p, { month: 'long', year: 'numeric' })} · in ${cash(total(m, 'in'))}, out ${cash(total(m, 'out'))} · tasks done: ${done}`,
-      saveLabel: 'Save review', onDelete: drop('reviews', r, 'Review'),
+      title: { week: 'Weekly review', month: 'Monthly reflection', year: `${p.slice(0, 4)} year-end review` }[kind],
+      sub: wk ? `Week of ${fdate(p)} · tasks done: ${done} · ${habitRate(p, plus(p, 6))}% of habits kept` : `${kind === 'year' ? p.slice(0, 4) : fdate(p, MONTH)} · tasks done: ${done} · ${s.habits}% of habits kept · ${s.wins.length} achievements`,
+      saveLabel: 'Save', onDelete: drop('reviews', r, 'Review'),
       fields: [...qs.map((label, i) => ({ k: 'q' + i, label, type: 'area', value: r?.a[i] })), { k: 'score', label: `My score for this ${kind}, out of 10`, type: 'seg', options: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], value: r?.score }],
       onSave: o => {
         const ok = put('reviews', r, { kind, period: p, score: +o.score || 0, a: qs.map((_, i) => o['q' + i]) });
-        if (ok && !wk && showing('book')) toast(`Review saved. Talk it through with ${BOOKING.coach}?`, () => { location.hash = 'book'; }, 'Book a session');
+        if (ok && kind === 'month' && showing('book')) toast(`Saved. Talk it through with ${BOOKING.coach}?`, () => { location.hash = 'book'; }, 'Book a session');
       },
     });
   },
@@ -688,7 +1246,49 @@ const ACT = {
       onSave: o => { if (put('ideas', x, x ? o : { date: today(), ...o }) && !x) toast('Parked. Back to what matters.'); },
     });
   },
+  prayer(d) {
+    const p = byId('prayers', d.id);
+    openForm({ title: p.kind === 'request' ? 'Prayer request' : 'Prayer journal', onDelete: drop('prayers', p, 'Entry'),
+      fields: [{ k: 'text', label: p.kind === 'request' ? 'Request' : 'Prayer', type: 'area', value: p.text, req: 1 }, { k: 'date', label: 'Date', type: 'date', value: p.date, req: 1 }],
+      onSave: o => put('prayers', p, o) });
+  },
+  'prayer-answer'(d) { commit(() => { const p = byId('prayers', d.id); p.answered = p.answered ? '' : today(); }); if (byId('prayers', d.id).answered) toast('Answered! Remember His faithfulness.'); },
+  'read-today'() { commit(() => { const t = today(); S.readLog = S.readLog.includes(t) ? S.readLog.filter(x => x !== t) : [...S.readLog, t]; }); },
+  'verse-save'(d) { if (S.scriptures.some(x => x.ref === d.r)) return toast('Already in My scriptures.'); commit(() => { S.scriptures.unshift({ id: uid(), text: d.t, ref: d.r }); }); toast('Saved to My scriptures.'); },
+  scripture(d) {
+    const x = byId('scriptures', d.id);
+    openForm({ title: x ? 'Edit verse' : 'Add a verse', onDelete: drop('scriptures', x, 'Verse'), fields: [{ k: 'text', label: 'Verse', type: 'area', value: x?.text, req: 1 }, { k: 'ref', label: 'Reference', value: x?.ref, ph: 'e.g. Jeremiah 29:11', req: 1 }], onSave: o => put('scriptures', x, o) });
+  },
+  growth(d) {
+    const g = byId('growth', d.id);
+    openForm({ title: { lesson: 'Lesson', skill: 'Skill', challenge: 'Challenge' }[g.kind], onDelete: drop('growth', g, 'Item'),
+      fields: [{ k: 'title', label: 'Title', value: g.title, req: 1 }, { k: 'note', label: 'Notes', type: 'area', value: g.note }], onSave: o => put('growth', g, o) });
+  },
+  'growth-done'(d) { commit(() => { const g = byId('growth', d.id); g.done = !g.done; }); if (byId('growth', d.id).done) toast('Well done! Add it to your achievements?', () => commit(() => { const g = byId('growth', d.id); S.wins.unshift({ id: uid(), date: today(), kind: g.kind === 'skill' ? 'skill' : 'milestone', text: g.title }); }), 'Add'); },
+  'book-add'(d) {
+    const b = byId('books', d.id);
+    openForm({ title: b ? 'Edit book' : 'Add a book', onDelete: drop('books', b, 'Book'),
+      fields: [{ k: 'title', label: 'Title', value: b?.title, req: 1 }, { k: 'author', label: 'Author', value: b?.author }, { k: 'status', label: 'Status', type: 'seg', value: b?.status || 'want', options: [['want', 'To read'], ['reading', 'Reading'], ['done', 'Completed']] }, { k: 'lesson', label: 'My lessons from this book', type: 'area', value: b?.lesson }],
+      onSave: o => put('books', b, { ...o, end: o.status === 'done' ? b?.end || today() : '' }) });
+  },
+  appt(d) {
+    const a = byId('appts', d.id);
+    openForm({ title: a ? 'Edit appointment' : 'Health appointment', onDelete: drop('appts', a, 'Appointment'),
+      fields: [{ k: 'title', label: 'What is it?', value: a?.title, ph: 'e.g. Annual check-up', req: 1 }, { k: 'date', label: 'Date', type: 'date', value: a?.date || today(), req: 1, half: 1 }, { k: 'time', label: 'Time', type: 'time', value: a?.time, half: 1 }, { k: 'note', label: 'Note', value: a?.note }],
+      onSave: o => put('appts', a, o) });
+  },
+  affirm(d) {
+    const a = byId('affirm', d.id);
+    openForm({ title: 'Edit affirmation', onDelete: drop('affirm', a, 'Affirmation'), fields: [{ k: 'text', label: 'Affirmation', type: 'area', value: a.text, req: 1 }], onSave: o => put('affirm', a, o) });
+  },
+  'affirm-say'(d) { commit(() => { const t = today(), l = S.said[t] || []; S.said[t] = l.includes(d.id) ? l.filter(x => x !== d.id) : [...l, d.id]; }); },
+  speak(d) { speak(d.t); },
+  print() { window.print(); },
+  'tile-toggle'(d) { commit(() => { S.tiles = S.tiles.includes(d.k) ? S.tiles.filter(k => k !== d.k) : [...S.tiles, d.k]; }); },
+  'tile-move'(d) { commit(() => { const i = S.tiles.indexOf(d.k), j = i + +d.n; if (j < 0 || j >= S.tiles.length) return; [S.tiles[i], S.tiles[j]] = [S.tiles[j], S.tiles[i]]; }); },
+  'tile-reset'() { commit(() => { S.tiles = [...DEFAULT_TILES]; }, 'Dashboard reset.'); },
   theme(d) { if (draft) { grab(); draft.theme = d.k; drawSetup(); } else commit(() => { S.theme = d.k; }); },
+  look(d) { if (draft) { grab(); draft.look = d.k; drawSetup(); } else commit(() => { S.look = d.k; }); },
   'list-x'(d) { commit(() => { S[d.k].splice(d.i, 1); }, 'Removed.'); },
   'rhythm-add'() { commit(() => { S.rhythm.push({ id: uid(), time: '12:00', text: 'New block' }); }); },
   photo() { pick('image/*', false, async ([f]) => { const p = await shrink(f, 320); commit(() => { S.photo = p; }); }); },
@@ -779,9 +1379,42 @@ const ACT = {
       },
     });
   },
+  'widget-edit'() { editing = !editing; render(); },
+  'widget-gallery'() {
+    openSheet(`<div class="between"><div><span class="pill-label">Widgets</span><h2 id="dlg-title" class="display h2">Add a widget<span class="dim">, build your dashboard.</span></h2></div><button type="button" class="x" data-act="close-dlg" aria-label="Close">×</button></div>
+      <div class="gallery">${Object.entries(WIDGETS).map(([k, [n, desc, icon, , sizes]]) => { const has = S.widgets.some(w => w.k === k); return `<button type="button" class="gitem" data-act="widget-add" data-k="${k}" ${has ? 'disabled' : ''}><span class="ico sm-ico">${ic(icon)}</span><b>${esc(n)}</b><span class="sm mute">${esc(desc)}</span><span class="sizes">${has ? '<i>On your dashboard</i>' : sizes.map(s => `<i>${s.toUpperCase()}</i>`).join('')}</span></button>`; }).join('')}</div>`, 'sheet');
+  },
+  'widget-add'(d) {
+    dlg.close();
+    const sizes = WIDGETS[d.k][4], id = uid();
+    if (commit(() => { S.widgets.push({ id, k: d.k, size: sizes.includes('m') ? 'm' : sizes[0] }); })) {
+      toast(`${WIDGETS[d.k][0]} added to your dashboard.`);
+      document.querySelector(`[data-wid="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  },
+  'widget-x'(d) { commit(() => { S.widgets = S.widgets.filter(w => w.id !== d.id); }, 'Widget removed.'); },
+  'widget-size'(d) { commit(() => { byId('widgets', d.id).size = d.k; }); },
+  'widget-move'(d) { commit(() => { const i = S.widgets.findIndex(w => w.id === d.id), j = i + +d.n; if (j < 0 || j >= S.widgets.length) return; [S.widgets[i], S.widgets[j]] = [S.widgets[j], S.widgets[i]]; }); },
+  'widget-reset'() { commit(() => { S.widgets = defaultWidgets(); }, 'Dashboard reset.'); },
+  'close-dlg'() { dlg.close(); },
+  palette() {
+    palItems = palList(''); palSel = 0;
+    openSheet(`<div class="palette"><label class="palin">${ic('search')}<input id="pq" placeholder="Search, or type a to-do: “Call mum tomorrow #Family !high”" aria-label="Search or quick add" autocomplete="off"><kbd>esc</kbd></label><div id="pl" role="listbox"></div></div>`, 'pal');
+    drawPal();
+    $('#pq').focus();
+  },
+  'pal-go'(d) { const x = palItems[+d.i]; dlg.close(); x?.run(); },
+  mega() { const m = $('#mega'); m.hidden = !m.hidden; $('#megabtn').setAttribute('aria-expanded', !m.hidden); },
+  timer(d) {
+    if (d.k === 'start') { timer.end = Date.now() + timer.left * 1000; timer.running = true; }
+    else if (d.k === 'pause') { timer.left = Math.max(0, Math.round((timer.end - Date.now()) / 1000)); timer.running = false; }
+    else Object.assign(timer, { mode: 'focus', left: FOCUS.focus, running: false });
+    render();
+  },
+  water(d) { commit(() => { const t = today(), n = +d.n; S.water[t] = S.water[t] === n ? n - 1 : n; }); },
   'set-next'() {
     grab();
-    if (step < 5) { step++; return drawSetup(true); }
+    if (step < LAST) { step++; return drawSetup(true); }
     const signIn = Sync.me.ready && !Sync.me.user;
     if (!finishSetup() || !signIn) return; // the planner is stored here before leaving for Google
     if (navigator.onLine) Sync.signIn(); else toast('You’re offline. Your planner is saved on this device, and you can sign in later.');
@@ -791,6 +1424,10 @@ const ACT = {
   'set-chip'(d) { const l = draft[d.k]; draft[d.k] = l.includes(d.v) ? l.filter(x => x !== d.v) : [...l, d.v]; drawSetup(); document.querySelector(`#setup [data-v="${CSS.escape(d.v)}"]`)?.focus(); },
   'set-own'(d) { const v = $('#own').value.trim(); if (v && !draft[d.k].includes(v)) draft[d.k].push(v); drawSetup(); $('#own').focus(); },
 };
+// A goal that has just reached 100% is worth celebrating.
+function cheer(g, before) {
+  if (g && before < 100 && goalPct(g) >= 100 && !S.wins.some(w => w.goal === g.id)) toast(`🎉 “${g.title}” is complete! Add it to your achievements?`, () => ACT['win-goal']({ id: g.id }), 'Add');
+}
 
 /* ---------- files ---------- */
 function pick(accept, multiple, done) {
@@ -814,20 +1451,68 @@ function shrink(file, max) {
     img.src = u;
   });
 }
-function download(name, type, text) {
+function download(name, type, body) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.href = URL.createObjectURL(body instanceof Blob ? body : new Blob([body], { type }));
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
+// Draws the vision board as a picture to keep, print or set as a wallpaper.
+async function boardImage() {
+  const W = 1200, cols = 3, gap = 24, side = 48, size = (W - side * 2 - gap * (cols - 1)) / cols, top = 230;
+  const rows = Math.ceil(S.board.length / cols), H = top + rows * (size + gap) + side + 40;
+  const c = document.createElement('canvas'), x = c.getContext('2d'), [, accent, second] = THEMES[S.theme];
+  c.width = W; c.height = H;
+  const g = x.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#fbfaf7'); g.addColorStop(1, '#f1eee6');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const glow = x.createRadialGradient(W * .8, 0, 0, W * .8, 0, 700);
+  glow.addColorStop(0, accent + '55'); glow.addColorStop(1, accent + '00');
+  x.fillStyle = glow; x.fillRect(0, 0, W, H);
+  const font = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  x.fillStyle = '#17171c'; x.font = `700 64px ${font}`; x.fillText(`My ${S.year} Vision Board`, side, 110);
+  x.fillStyle = '#5c5c66'; x.font = `400 28px ${font}`; x.fillText([S.name, S.word && `My word: ${S.word}`].filter(Boolean).join('  ·  ') || 'Intentional ME', side, 160);
+  const wrap = (text, maxW, lh, cx, cy, maxLines) => {
+    const words = text.split(/\s+/), lines = [];
+    let line = '';
+    for (const w of words) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
+    lines.push(line);
+    const shown = lines.slice(0, maxLines), y0 = cy - (shown.length - 1) * lh / 2;
+    shown.forEach((l, i) => x.fillText(l, cx, y0 + i * lh));
+  };
+  const round = (px, py, w, h, r) => { x.beginPath(); x.roundRect ? x.roundRect(px, py, w, h, r) : x.rect(px, py, w, h); };
+  for (const [i, b] of S.board.entries()) {
+    const px = side + (i % cols) * (size + gap), py = top + Math.floor(i / cols) * (size + gap);
+    x.save(); round(px, py, size, size, 28); x.clip();
+    if (b.img) {
+      const im = new Image(); im.src = b.img; await im.decode();
+      const r = Math.max(size / im.width, size / im.height), w = im.width * r, h = im.height * r;
+      x.drawImage(im, px + (size - w) / 2, py + (size - h) / 2, w, h);
+    } else {
+      x.fillStyle = { accent, second, bold: '#17171c' }[b.bg] || '#ffffff'; x.fillRect(px, py, size, size);
+      x.fillStyle = ['accent', 'second', 'bold'].includes(b.bg) ? '#ffffff' : '#17171c';
+      x.font = `600 34px ${font}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+      wrap(b.text, size - 60, 44, px + size / 2, py + size / 2, 6);
+      x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+    }
+    if (b.caption) {
+      x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(px, py + size - 56, size, 56);
+      x.fillStyle = '#fff'; x.font = `600 22px ${font}`; x.fillText(b.caption.slice(0, 40), px + 20, py + size - 21);
+    }
+    x.restore();
+  }
+  x.fillStyle = '#8a8a94'; x.font = `400 20px ${font}`; x.fillText(`Intentional ME ${EDITION} Edition`, side, H - 30);
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('canvas')), 'image/png'));
+}
 
 /* ---------- setup wizard ---------- */
 let draft = null, step = 0;
+const LAST = 6;
 // Answers are kept on the device as they are given, so leaving halfway loses nothing.
 function keepDraft() {
-  const { name, word, vision, areas, habits, goalText, theme, currency, verse } = draft;
-  try { localStorage.setItem(KEY.draft, JSON.stringify({ step, name, word, vision, areas, habits, goalText, theme, currency, verse })); } catch { /* no room: setup still works */ }
+  const { name, word, vision, areas, habits, goalText, theme, look, currency, verse } = draft;
+  try { localStorage.setItem(KEY.draft, JSON.stringify({ step, name, word, vision, areas, habits, goalText, theme, look, currency, verse })); } catch { /* no room: setup still works */ }
 }
 function resumeDraft() {
   let r;
@@ -838,12 +1523,13 @@ function resumeDraft() {
   for (const k of ['areas', 'habits']) if (texts(r[k])) draft[k] = r[k];
   if (texts(r.goalText) && r.goalText.length === 3) draft.goalText = r.goalText;
   if (Object.hasOwn(THEMES, r.theme)) draft.theme = r.theme;
+  if (['auto', 'light', 'dark'].includes(r.look)) draft.look = r.look;
   if (/^[A-Z]{3}$/.test(r.currency)) draft.currency = r.currency;
   if (typeof r.verse === 'boolean') draft.verse = r.verse;
-  if (Number.isInteger(r.step) && r.step > 0 && r.step < 6) step = r.step;
+  if (Number.isInteger(r.step) && r.step > 0 && r.step <= LAST) step = r.step;
 }
 function startSetup() {
-  draft = { ...blank(), areas: ['Faith', 'Family', 'Health', 'Money'], habits: ['Prayer and Bible time', 'Exercise', 'Plan tomorrow'], goalText: ['', '', ''] };
+  draft = { ...blank(), word: '', areas: ['Personal', 'Spiritual', 'Family', 'Health', 'Career', 'Financial'], habits: ['Prayer and Bible time', 'Exercise', 'Plan tomorrow'], goalText: ['', '', ''] };
   step = 0;
   resumeDraft();
   hideToast();
@@ -863,19 +1549,20 @@ function drawSetup(move) {
   const chips = (k, all) => `<div class="filters">${[...new Set([...all, ...draft[k]])].map(v => `<button type="button" class="chip" data-act="set-chip" data-k="${k}" data-v="${esc(v)}" aria-pressed="${draft[k].includes(v)}">${esc(v)}</button>`).join('')}</div>
     <div class="quick"><input id="own" maxlength="60" placeholder="Add your own" aria-label="Add your own"><button type="button" class="btn" data-act="set-own" data-k="${k}" aria-label="Add">${ic('plus')}</button></div>`;
   const [t, s, body] = [
-    () => ['Welcome to<br>Intentional ME.', `Two minutes now, and you’ll have a planner for ${y} built around your own goals, habits and colours.`, input('data-d="name"', 'What should we call you?', 'Your first name', draft.name)],
-    () => ['One word for your year.', 'A word to return to when things get loud, and a sentence about where you are heading.', input('data-d="word"', `My word for ${y}`, 'e.g. Courage, Rest, Focus', draft.word) + `<label class="field"><span>My vision</span><textarea data-d="vision" placeholder="By the end of ${y}, I want to…">${esc(draft.vision)}</textarea></label>`],
+    () => [`${y} is your year<br>to <em>become</em>.`, 'This is your personal space to dream, plan, grow, reflect and become more intentional about the life you are building.', `<p class="welcome-line">Don’t just let the days pass. Give each day a purpose.</p><ul class="xp-list">${EXPERIENCES.map(([k, n, l]) => `<li class="x-${k}"><b>${n}</b><span>${l}</span></li>`).join('')}</ul>`],
+    () => ['Hello, Intentional Me!', `This app belongs to you. Let’s make it yours in two minutes.`, input('data-d="name"', 'What should we call you?', 'Your first name', draft.name)],
+    () => [`Your word for ${y}.`, 'A word to return to when things get loud, and a sentence about where you are heading.', input('data-d="word"', `My word for ${y}`, 'e.g. Intentional, Courage, Rest', draft.word) + `<label class="field"><span>My vision</span><textarea data-d="vision" placeholder="By the end of ${y}, I want to…">${esc(draft.vision)}</textarea></label>`],
     () => ['The parts of your life.', 'Choose the areas you want to be intentional about. You can change them later.', chips('areas', AREAS)],
-    () => ['Three goals that matter.', `What would make you proud of ${y}? Numbers and steps can come later.`, ['e.g. Build a safety net', 'e.g. Read 20 books', 'e.g. Run a half marathon'].map((p, i) => input(`data-g="${i}"`, `Goal ${i + 1}`, p, draft.goalText[i])).join('')],
+    () => ['Three goals that matter.', `What would make you proud of ${y}? Numbers and steps can come later.`, ['e.g. Build a safety net', 'e.g. Read 20 books', 'e.g. Pray every morning'].map((p, i) => input(`data-g="${i}"`, `Goal ${i + 1}`, p, draft.goalText[i])).join('')],
     () => ['Small daily habits.', 'Three to five is plenty. You’ll tick them off each day.', chips('habits', HABITS)],
-    () => ['Make it feel like you.', 'Pick your colours and a couple of last details.', `${themes(draft.theme)}<label class="field"><span>Daily Bible verse on my home page</span><select data-d="verse">${opts([['1', 'Yes, please'], ['', 'No, thank you']], draft.verse ? '1' : '')}</select></label><label class="field"><span>My currency</span><select data-d="currency">${currencyOpts(draft.currency)}</select></label>`],
+    () => ['Make it feel like you.', 'Pick your colours and a couple of last details.', `${themes(draft.theme)}${looks(draft.look)}<label class="field"><span>Daily Bible verse on my home page</span><select data-d="verse">${opts([['1', 'Yes, please'], ['', 'No, thank you']], draft.verse ? '1' : '')}</select></label><label class="field"><span>My currency</span><select data-d="currency">${currencyOpts(draft.currency)}</select></label>`],
   ][step]();
-  paint(draft.theme);
+  paint(draft.theme, draft.look);
   keepDraft();
-  const offer = Sync.me.ready && !Sync.me.user, last = offer && step === 5;
-  $('#setup').innerHTML = `<form class="setup" data-form="setup"><div class="steps" role="img" aria-label="Step ${step + 1} of 6">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div>
-    ${step ? '' : '<img class="emblem" src="icons/emblem.webp" alt="" width="190" height="190">'}<h1>${t}</h1><p class="lead">${s}</p>${body}
-    <div class="between">${step ? btn('set-back', 'Back') : btn('sample', 'Just look around first')}<button class="btn main">${['Let’s begin', 'Next', 'Next', 'Next', 'Next', last ? 'Save my planner with Google' : 'Open my planner'][step]}</button></div>${last ? `<p class="sm" style="margin-top:26px">Signing in keeps your planner safe if you lose this device or clear your browser. ${link('set-skip', 'Not now')}</p>` : ''}${!step && offer ? `<p class="sm" style="margin-top:26px">Already have a planner? ${link('signin', 'Sign in with Google')}</p>` : ''}</form>`;
+  const offer = Sync.me.ready && !Sync.me.user, last = offer && step === LAST;
+  $('#setup').innerHTML = `<form class="setup ${step ? '' : 'first'}" data-form="setup">${step ? `<div class="steps" role="img" aria-label="Step ${step} of ${LAST}">${Array.from({ length: LAST }, (_, i) => `<i class="${i < step ? 'on' : ''}"></i>`).join('')}</div>` : `<div class="brandline"><img src="icons/icon-192.png" alt="" width="44" height="44"><span><b>INTENTIONAL ME</b><small>${EDITION} Edition</small></span></div>`}
+    <h1>${t}</h1><p class="lead">${s}</p>${body}
+    <div class="between">${step ? btn('set-back', 'Back') : btn('sample', 'Just look around first')}<button class="btn main">${step ? step === LAST ? last ? 'Save my planner with Google' : 'Open my planner' : 'Next' : `Let’s make ${y} count!`}</button></div>${last ? `<p class="sm" style="margin-top:26px">Signing in keeps your planner safe if you lose this device or clear your browser. ${link('set-skip', 'Not now')}</p>` : ''}${!step && offer ? `<p class="sm" style="margin-top:26px">Already have a planner? ${link('signin', 'Sign in with Google')}</p>` : ''}</form>`;
   if (move) { hideToast(); $('#setup').scrollTop = 0; $('#setup').querySelector('input,textarea')?.focus(); }
 }
 function finishSetup() {
@@ -897,40 +1584,108 @@ function finishSetup() {
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
-  if (b) return ACT[b.dataset.act](b.dataset);
-  if (e.target.closest('#nav a,#tabs a,.brand') && $('#app').classList.contains('menu')) { $('#app').classList.remove('menu'); render(); }
+  if (!e.target.closest('#mega, #megabtn')) { $('#mega').hidden = true; $('#megabtn').setAttribute('aria-expanded', 'false'); }
+  if (b && !b.disabled) return ACT[b.dataset.act](b.dataset);
 });
+// Clicking the dark area around a sheet closes it.
+dlg.addEventListener('click', e => { if (e.target === dlg && dlg.className) dlg.close(); });
+// Widgets can be dragged into a new order while customising.
+document.addEventListener('dragstart', e => {
+  const w = e.target.closest?.('.widget[draggable=true]');
+  if (!w) return;
+  dragId = w.dataset.wid;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', dragId);
+  w.classList.add('dragging');
+});
+document.addEventListener('dragover', e => {
+  const w = dragId && e.target.closest?.('.widget[data-wid]');
+  if (!w) return;
+  e.preventDefault();
+  document.querySelectorAll('.widget.over').forEach(x => x !== w && x.classList.remove('over'));
+  if (w.dataset.wid !== dragId) w.classList.add('over');
+});
+document.addEventListener('drop', e => {
+  const w = dragId && e.target.closest?.('.widget[data-wid]');
+  if (!w) return;
+  e.preventDefault();
+  const to = w.dataset.wid, from = dragId;
+  dragId = null;
+  if (to === from) return render();
+  commit(() => {
+    const i = S.widgets.findIndex(x => x.id === from), j = S.widgets.findIndex(x => x.id === to), [x] = S.widgets.splice(i, 1);
+    S.widgets.splice(S.widgets.findIndex(y => y.id === to) + (i < j ? 1 : 0), 0, x);
+  });
+});
+document.addEventListener('dragend', () => { dragId = null; document.querySelectorAll('.widget.dragging, .widget.over').forEach(x => x.classList.remove('dragging', 'over')); });
+// The focus timer ticks without redrawing the page.
+setInterval(() => {
+  if (!timer.running) return;
+  timer.left = Math.max(0, Math.round((timer.end - Date.now()) / 1000));
+  const el = $('[data-timer]');
+  if (el) { el.textContent = mmss(timer.left); $('[data-timer-ring] .z')?.setAttribute('stroke-dasharray', `${100 - pct(timer.left, FOCUS[timer.mode])} 100`); }
+  if (timer.left) return;
+  const was = timer.mode;
+  Object.assign(timer, { running: false, mode: was === 'focus' ? 'break' : 'focus' });
+  timer.left = FOCUS[timer.mode];
+  if (was === 'focus') commit(() => { S.sessions[today()] = (S.sessions[today()] || 0) + 1; }); else render();
+  navigator.vibrate?.([200, 100, 200]);
+  toast(was === 'focus' ? 'Focus session done. Take a five-minute break.' : 'Break over. Ready for another session?');
+}, 1000);
 document.addEventListener('submit', e => {
-  const f = e.target, { form: k, q, k: list } = f.dataset;
+  const f = e.target, { form: k, q, k: list, kind } = f.dataset;
   if (!k) return;
   e.preventDefault();
-  if (k === 'setup') return $('#own')?.value.trim() ? ACT['set-own']({ k: step === 2 ? 'areas' : 'habits' }) : ACT['set-next']();
+  if (k === 'setup') return $('#own')?.value.trim() ? ACT['set-own']({ k: step === 3 ? 'areas' : 'habits' }) : ACT['set-next']();
   if (k === 'close') return toast('Day closed. Rest well.');
   const v = f.elements.v.value.trim();
   if (!v) return;
+  const p = k === 'quick' && parseTask(v);
+  if (p && p.due && p.due !== today()) toast(`Added for ${fdate(p.due, LONG)}.`);
   commit(() => {
-    if (k === 'quick') S.tasks.push({ id: uid(), title: v, area: '', due: today(), priority: 'medium', status: 'todo', repeat: 'none', notes: '', doneAt: '' });
+    if (k === 'quick') S.tasks.push(newTask(p));
     else if (k === 'mile') editRoad()[q].items.push({ id: uid(), text: v, done: false });
-    else if (list === 'habits') S.habits.push({ id: uid(), name: v });
+    else if (k === 'prayer') S.prayers.unshift({ id: uid(), date: today(), kind, text: v, answered: '' });
+    else if (k === 'growth') S.growth.push({ id: uid(), date: today(), kind, title: v, note: '', done: false });
+    else if (k === 'affirm') S.affirm.push({ id: uid(), text: v });
+    else if (list === 'habits' || list === 'selfcare') S[list].push({ id: uid(), name: v });
     else if (!S.areas.includes(v)) S.areas.push(v);
   });
-  $(`[data-form=${k}]${q ? `[data-q="${q}"]` : ''}${list ? `[data-k="${list}"]` : ''} [name=v]`)?.focus();
+  $(`[data-form=${k}]${q ? `[data-q="${q}"]` : ''}${list ? `[data-k="${list}"]` : ''}${kind ? `[data-kind="${kind}"]` : ''} [name=v]`)?.focus();
 });
 // Text fields store as you type and don't redraw, so the cursor and the next click are never lost.
 document.addEventListener('input', e => {
   const el = e.target, d = el.dataset;
   if (draft && el.closest('#setup')) { grab(); return keepDraft(); }
+  if (el.id === 'pq') { palItems = palList(el.value); palSel = 0; return drawPal(); }
   if (d.filter) { filter[d.filter] = el.value; return drawTasks(); }
   if (d.top) { const t = S.top3[d.top] = top3(d.top); t[d.i].text = el.value.replace(/\n/g, ' '); if (el.tagName === 'TEXTAREA') fit(el); return save(); }
-  if (d.day) { (S.days[today()] ||= {})[d.day] = el.value; return save(); }
+  if (d.day) { (S.days[today()] ||= {})[d.day] = el.value; document.querySelectorAll(`[data-day="${d.day}"]`).forEach(x => { if (x !== el) x.value = el.value; }); return save(); }
+  if (d.jr) { (S.journal[d.d] ||= {})[d.jr] = el.value; return save(); }
+  if (d.bound) { S.bounds[d.bound] = el.value; return save(); }
+  if (d.reset) { (S.resets[d.m] ||= {})[d.reset] = el.value; return save(); }
   if (d.rhythm) { if (d.rhythm === 'text' || el.value) { S.rhythm[d.i][d.rhythm] = el.value; save(); } return; }
   if (d.remind) { if (el.value) { S.remind[d.remind] = el.value; save(); } return; }
-  if (d.set) { S[d.set] = d.set === 'year' ? +el.value : d.set === 'verse' ? !!el.value : el.value; save(); }
+  if (d.set) { S[d.set] = d.set === 'verse' ? !!el.value : el.value; save(); if (d.set === 'bible') render(); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.top textarea')) { e.preventDefault(); e.target.blur(); } });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.matches('.top textarea')) { e.preventDefault(); e.target.blur(); return; }
+  if (e.target.id === 'pq') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); palSel = (palSel + (e.key === 'ArrowDown' ? 1 : -1) + palItems.length) % Math.max(1, palItems.length); drawPal(); $('#pl .sel')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter') { e.preventDefault(); ACT['pal-go']({ i: palSel }); }
+    return;
+  }
+  const typing = e.target.matches('input, textarea, select, [contenteditable]');
+  if (!draft && !dlg.open && ((e.key === '/' && !typing) || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey)))) { e.preventDefault(); ACT.palette(); }
+  if (e.key === 'Escape') { $('#mega').hidden = true; if (editing && !dlg.open) { editing = false; render(); } }
+});
 window.addEventListener('hashchange', () => {
-  $('#app').classList.remove('menu');
-  weekOf = monthOf = null;
+  weekOf = monthOf = jrOf = null;
+  editing = false;
+  $('#mega').hidden = true;
+  $('#megabtn').setAttribute('aria-expanded', 'false');
+  if (!location.hash.startsWith('#planner')) calOf = null;
+  if (!location.hash.startsWith('#reset')) resetOf = null;
   render();
   window.scrollTo(0, 0);
   if (!draft) $('#main').focus({ preventScroll: true });
@@ -938,6 +1693,7 @@ window.addEventListener('hashchange', () => {
 // Keep a second open tab in step, and roll over to the new day when the app is reopened.
 window.addEventListener('storage', e => { if (e.key === KEY[mode] && e.newValue && !draft) { if (dlg.open) { stale = true; return; } const s = read(KEY[mode]); if (s) { S = s; render(); } } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && drawnDay !== today() && !draft && !dlg.open) render(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (S) paint(draft ? draft.theme : S.theme, draft ? draft.look : S.look); });
 
 /* ---------- start ---------- */
 (() => {
