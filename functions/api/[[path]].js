@@ -1,6 +1,9 @@
 // Intentional ME API (Cloudflare Pages Function).
 // Needs: a D1 database bound as DB, plus GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.
 // Until all three are set, /api/me answers { ready: false } and the app works on-device only.
+// Daily reminder notifications need the DB plus VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY (see README), and work without signing in.
+
+import { sendPush, validZone, message } from '../../lib/webpush.js';
 
 const DAY = 864e5, SESSION_DAYS = 180, KEEP_COPIES = 30;
 const MAX_PLANNER = 1_500_000, MAX_IMAGE = 1_500_000, MAX_IMAGES = 300;
@@ -122,9 +125,57 @@ async function saveImage(request, db, uid, id) {
   return json({ ok: true });
 }
 
+/* ---------- daily reminder notifications ---------- */
+const PUSH_TABLE = 'CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, tz TEXT NOT NULL, times TEXT NOT NULL, sent TEXT NOT NULL, created_at INTEGER NOT NULL)';
+let pushReady;
+// Only the browsers' own push services, so the server never posts anywhere else.
+const PUSH_HOSTS = /(^|\.)(googleapis\.com|mozilla\.com|mozaws\.net|notify\.windows\.com|push\.apple\.com)$/;
+const goodEndpoint = e => { try { const u = new URL(e); return e.length < 1024 && u.protocol === 'https:' && PUSH_HOSTS.test(u.hostname); } catch { return false; } };
+const goodKey = (k, n) => typeof k === 'string' && k.length <= n && /^[A-Za-z0-9_-]+=*$/.test(k);
+const goodTimes = t => Array.isArray(t) && t.length === 2 && t.every(x => x === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(x));
+
+async function push(request, env, url, b) {
+  const keys = { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY };
+  if (request.method === 'GET') return json(env.DB && keys.publicKey && keys.privateKey ? { ready: true, key: keys.publicKey } : { ready: false });
+  if (!env.DB || !keys.publicKey || !keys.privateKey) return json({ error: 'not-set-up' }, 503);
+  if (request.headers.get('origin') !== url.origin) return json({ error: 'bad-origin' }, 403);
+  const db = env.DB;
+  await (pushReady ||= db.prepare(PUSH_TABLE).run().catch(e => { pushReady = null; throw e; }));
+  let body;
+  try { body = JSON.parse((await request.text()).slice(0, 4000)); } catch { return json({ error: 'bad-json' }, 400); }
+  if (!body || !goodEndpoint(body.endpoint)) return json({ error: 'bad-subscription' }, 400);
+
+  if (request.method === 'DELETE') {
+    await db.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(body.endpoint).run();
+    return json({ ok: true });
+  }
+  if (request.method === 'POST' && b === 'test') {
+    const sub = await db.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE endpoint = ?').bind(body.endpoint).first();
+    if (!sub) return json({ error: 'not-found' }, 404);
+    const status = await sendPush(sub, { ...message(0, 0), title: 'Reminders are on', body: 'This is how your daily reminders will look. Make today count!' }, keys, env.VAPID_SUBJECT || url.origin, 600);
+    if (status === 404 || status === 410) await db.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(sub.endpoint).run();
+    return status < 300 ? json({ ok: true }) : json({ error: 'push-failed', status }, 502);
+  }
+  if (request.method !== 'PUT') return json({ error: 'not-found' }, 404);
+  const { p256dh, auth } = body.keys || {};
+  if (!goodKey(p256dh, 100) || !goodKey(auth, 40)) return json({ error: 'bad-subscription' }, 400);
+  if (b === 'renew') {
+    // The browser swapped the subscription: keep the person's times and zone.
+    if (!goodEndpoint(body.old)) return json({ error: 'bad-subscription' }, 400);
+    await db.prepare('UPDATE push_subs SET endpoint = ?, p256dh = ?, auth = ? WHERE endpoint = ?').bind(body.endpoint, p256dh, auth, body.old).run();
+    return json({ ok: true });
+  }
+  if (!validZone(body.tz) || !goodTimes(body.times)) return json({ error: 'bad-times' }, 400);
+  await db.prepare(`INSERT INTO push_subs (endpoint, p256dh, auth, tz, times, sent, created_at) VALUES (?, ?, ?, ?, ?, '{}', ?)
+    ON CONFLICT (endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, tz = excluded.tz, times = excluded.times`)
+    .bind(body.endpoint, p256dh, auth, body.tz, JSON.stringify(body.times), Date.now()).run();
+  return json({ ok: true });
+}
+
 /* ---------- routes ---------- */
 async function route({ request, env, params }) {
   const url = new URL(request.url), [a, b] = [].concat(params.path || []), is = (m, x) => request.method === m && a === x;
+  if (a === 'push') return push(request, env, url, b);
   const ready = !!(env.DB && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
   if (!ready) return is('GET', 'me') ? json({ ready: false, user: null }) : json({ error: 'not-set-up' }, 503);
   if (request.method !== 'GET' && request.headers.get('origin') !== url.origin) return json({ error: 'bad-origin' }, 403);
