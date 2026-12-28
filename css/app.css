@@ -473,6 +473,26 @@ textarea.tall{min-height:220px}
 .theme:hover{border-color:var(--hover)}
 .theme[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
 .field-label{margin:20px 0 10px;font-size:.85rem;color:var(--sec)}
+/* installing: floating button and guide */
+#installfab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:31;display:flex;align-items:center;gap:9px;height:46px;padding:0 18px 0 8px;border-radius:99px;border:1px solid var(--line2);background:var(--glass);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);color:var(--ink);font:500 .9rem var(--font);box-shadow:0 16px 40px -14px rgba(0,0,0,.7);cursor:pointer;animation:fab-in .6s cubic-bezier(.2,.8,.2,1) both}
+#installfab[hidden]{display:none}
+#installfab img{border-radius:50%}
+#installfab:active{transform:scale(.96)}
+body.launching #installfab,body:has(#setup:not([hidden])) #installfab{display:none}
+@keyframes fab-in{from{opacity:0;transform:translateY(16px) scale(.96)}}
+#dlg.install .ig-head{display:flex;gap:14px;align-items:center}
+#dlg.install .ig-head img{border-radius:14px;flex:none}
+#dlg.install .ig-head h2{font-size:1.15rem;line-height:1.25;margin:0 0 4px}
+#dlg.install .ig-head p{margin:0}
+.ig-warn{margin:16px 0 0;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,#ffa582 16%,var(--card));border:1px solid color-mix(in srgb,#ffa582 40%,var(--line));font-size:.88rem}
+.ig-steps{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:8px}
+.ig-steps li{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--tint);border:1px solid var(--line)}
+.ig-no{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:.85rem}
+.ig-text{flex:1;font-size:.93rem;line-height:1.4}
+.ig-pic{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--card2);color:var(--ink)}
+.ig-btns{display:grid;gap:8px;margin-top:20px}
+.ig-btns .btn{width:100%;justify-content:center;height:50px}
+.ig-btns [hidden]{display:none}
 #dlg.colours .themes{margin-top:18px}
 #dlg.colours .row.end{justify-content:flex-end;margin-top:22px}
 .report{display:grid;gap:0}
@@ -698,7 +718,9 @@ dialog,#mega,.sheet-in,#pl{overscroll-behavior:contain}
   .search{width:42px;height:42px;padding:0;justify-content:center}
   .search kbd,#top .where{display:none}
   main{padding:4px 14px 130px}
+  body.has-fab main{padding-bottom:190px}
   #tabs{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));height:64px;z-index:30;border-radius:24px;padding:6px;background:var(--glass);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);border:1px solid var(--line2);box-shadow:0 20px 50px -18px rgba(0,0,0,.7)}
+  #installfab{right:14px;bottom:calc(88px + env(safe-area-inset-bottom));height:42px;padding:0 15px 0 6px;font-size:.85rem}
   #tabs a{display:grid;place-items:center;align-content:center;gap:3px;border-radius:18px;font-size:.64rem;color:var(--mute)}
   #tabs a svg{width:21px;height:21px}
   #tabs a[aria-current]{color:var(--ink);background:var(--track)}
