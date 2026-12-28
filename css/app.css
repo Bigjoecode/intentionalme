@@ -465,11 +465,16 @@ textarea.tall{min-height:220px}
 .declare blockquote{font-size:clamp(1.5rem,3vw,2.3rem);font-weight:450;line-height:1.15;letter-spacing:-.035em;max-width:26em}
 .declare.small{padding:22px}
 .declare.small blockquote{font-size:1.15rem}
-.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
-.theme{display:grid;gap:8px;padding:10px;border-radius:14px;border:1px solid var(--line2);background:var(--tint);font-size:.82rem}
-.theme div{display:flex;height:26px;border-radius:8px;overflow:hidden}
-.theme i{flex:1}
-.theme[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+.theme{display:grid;gap:12px;justify-items:start;text-align:left;padding:16px;border-radius:18px;border:1px solid var(--line2);background:var(--tint);transition:border-color .2s,box-shadow .2s,transform .2s}
+.theme .dots{display:flex;gap:6px}
+.theme i{width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line2)}
+.theme b{font-weight:500;font-size:.92rem}
+.theme:hover{border-color:var(--hover)}
+.theme[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.field-label{margin:20px 0 10px;font-size:.85rem;color:var(--sec)}
+#dlg.colours .themes{margin-top:18px}
+#dlg.colours .row.end{justify-content:flex-end;margin-top:22px}
 .report{display:grid;gap:0}
 .report-head{position:relative;overflow:hidden;padding:28px;border-radius:24px;border:1px solid var(--line);display:grid;gap:8px;background:radial-gradient(70% 120% at 100% 0%,color-mix(in srgb,var(--accent) 18%,transparent),transparent 62%),var(--card)}
 .report>.card{margin-top:14px}

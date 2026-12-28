@@ -4,13 +4,18 @@
 const EDITION = 2027;
 
 // key: [name, accent, second colour, text colour on the accent]
+// [name, accent, second, text on accent, light-mode page colour, soft tint]. The last two are for the soft palettes,
+// which come from the first version of the app.
 const THEMES = {
   layers: ['Cinematic', '#ffa582', '#5e80f0', '#141414'],
   brand: ['Intentional ME', '#d9b25f', '#1f8a8a', '#141414'],
   violet: ['Violet', '#9b84ff', '#ff7ab6', '#141414'],
-  ocean: ['Ocean', '#5ea8ff', '#2fd0b0', '#141414'],
-  sage: ['Sage', '#8cc78f', '#d9b25f', '#141414'],
-  rose: ['Rose', '#ff7a9c', '#9b84ff', '#141414'],
+  blush: ['Gold and blush', '#f4c430', '#f2a7b5', '#141414', '#fffaed', '#f9e8e9'],
+  sage: ['Sage', '#a9c99f', '#e3c98a', '#141414', '#f6f9f3', '#e6efe1'],
+  lavender: ['Lavender', '#c7b3e6', '#f2a7c3', '#141414', '#faf8fd', '#eee7f8'],
+  ocean: ['Ocean', '#8fc6ea', '#8fe0cf', '#141414', '#f5fafe', '#e2f0fa'],
+  terracotta: ['Terracotta', '#ebaa80', '#f4c27a', '#141414', '#fff8f2', '#f9e5d8'],
+  rose: ['Rose', '#f0a6b5', '#c7b3e6', '#141414', '#fff7f8', '#fbe6ea'],
 };
 
 // Paste the Calendly or Cal.com link here. The booking page stays hidden until it is set.
