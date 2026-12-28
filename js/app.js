@@ -473,17 +473,24 @@ function timeline(max = 99) {
 }
 const rhythmCard = () => card('Today’s timeline', timeline(), 'soft', '<a class="link" href="#time/timetable">Edit</a>');
 const moodsHTML = (d, cur) => `<div class="moods">${MOODS.map(([k, f]) => `<button type="button" data-act="mood" data-k="${k}" data-d="${d}" aria-pressed="${cur === k}" aria-label="Mood ${k} of 5">${f}</button>`).join('')}</div>`;
+// The planner's year only, January to December, a column per week starting on a Monday.
 function heatmap() {
-  const t = today(), start = plus(monday(t), -7 * 51), cols = [];
-  for (let w = 0; w < 52; w++) {
+  const t = today(), y = S.year, first = `${y}-01-01`, last = `${y}-12-31`, start = monday(first), cols = [];
+  const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  for (let w = 0; plus(start, w * 7) <= last; w++) {
     const cells = [];
+    let label = '';
     for (let i = 0; i < 7; i++) {
-      const d = plus(start, w * 7 + i), p = pct(kept(d), S.habits.length);
-      cells.push(d > t ? '<i class="f"></i>' : `<i style="--p:${p}%" title="${fdate(d)}: ${p}%"></i>`);
+      const d = plus(start, w * 7 + i);
+      if (d.slice(8) === '01' && d >= first && d <= last) label = SHORT[+d.slice(5, 7) - 1];
+      if (d < first || d > last) cells.push('<i class="o"></i>');
+      else if (d > t) cells.push('<i class="f"></i>');
+      else { const p = pct(kept(d), S.habits.length); cells.push(`<i style="--p:${p}%" title="${fdate(d)}: ${p}%"></i>`); }
     }
-    cols.push(`<span>${cells.join('')}</span>`);
+    cols.push(`<span><b>${label}</b>${cells.join('')}</span>`);
   }
-  return `<div class="heat" role="img" aria-label="Habits kept each day over the last year">${cols.join('')}</div><div class="between sm mute"><span>Since ${fdate(start, { month: 'long', year: 'numeric' })}</span><span class="legend">Less ${[0, 34, 67, 100].map(p => `<i style="--p:${p}%"></i>`).join('')} More</span></div>`;
+  const note = t < first ? `Starts 1 January ${y}` : `January to December ${y}`;
+  return `<div class="heat" role="img" aria-label="Habits kept each day in ${y}">${cols.join('')}</div><div class="between sm mute"><span>${note}</span><span class="legend">Less ${[0, 34, 67, 100].map(p => `<i style="--p:${p}%"></i>`).join('')} More</span></div>`;
 }
 const speakBtn = t => btn('speak', '', 'speak', 'icon ghost tiny', `data-t="${esc(t)}" aria-label="Hear it"`);
 // The focus timer keeps running while you move between pages.

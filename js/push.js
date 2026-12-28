@@ -23,12 +23,15 @@ const Push = (() => {
 
   // Remembers where turning on (or testing) stopped, shows it under Daily reminders and tells the server,
   // without anything personal: just the step, the error and the browser version.
-  const report = (stage, e, status) => {
-    const text = e ? `${e.name || 'Error'}: ${e.message || e}`.slice(0, 200) : '';
-    me.problem = { stage, text, status };
+  const send = (stage, text, status) => {
     const ua = navigator.userAgent, v = (re) => (ua.match(re) || [])[1] || '';
     fetch('api/push/log', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ stage, text, status, perm: me.permission(), standalone: installed(), android: v(/Android ([\d.]+)/), chrome: v(/Chrome\/(\d+)/), ios: ios ? v(/OS (\d+)/) || '?' : '' }) }).catch(() => {});
+  };
+  const report = (stage, e, status) => {
+    const text = e ? `${e.name || 'Error'}: ${e.message || e}`.slice(0, 200) : '';
+    me.problem = { stage, text, status };
+    send(stage, text, status);
     me.changed();
   };
   // Runs one step of turning on; a failure is reported with the step's name and then passed on.
@@ -67,6 +70,7 @@ const Push = (() => {
       }
     });
     await step('save', () => api('PUT', '', { ...plain(), tz: zone(), times }));
+    send('on-ok', new URL(sub.endpoint).hostname);
     me.problem = null;
     set('on');
     return true;
@@ -100,10 +104,10 @@ const Push = (() => {
     if (!sub) throw new Error('off');
     me.problem = null;
     // A 404 means the server lost this subscription: save it again, then retry once.
-    const send = () => api('POST', 'test', { endpoint: plain().endpoint });
-    try { return await send(); }
+    const sendTest = () => api('POST', 'test', { endpoint: plain().endpoint });
+    try { const r = await sendTest(); send('test-ok', ''); return r; }
     catch (e) {
-      if (e.status === 404) { try { await api('PUT', '', { ...plain(), tz: zone(), times: me.times || ['07:00', '21:00'] }); return await send(); } catch (again) { report('test', again, again.detail || again.status); throw again; } }
+      if (e.status === 404) { try { await api('PUT', '', { ...plain(), tz: zone(), times: me.times || ['07:00', '21:00'] }); return await sendTest(); } catch (again) { report('test', again, again.detail || again.status); throw again; } }
       report('test', e, e.detail || e.status);
       throw e;
     }

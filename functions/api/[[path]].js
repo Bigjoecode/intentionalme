@@ -144,7 +144,18 @@ async function push(request, env, url, b) {
     let r = {};
     try { r = JSON.parse((await request.text()).slice(0, 1000)); } catch { /* ignore */ }
     const pick = (v, n) => String(v ?? '').replace(/[^\w .:/()'-]/g, '').slice(0, n);
-    console.log('push-problem', JSON.stringify({ stage: pick(r.stage, 20), text: pick(r.text, 200), status: pick(r.status, 10), perm: pick(r.perm, 12), standalone: !!r.standalone, android: pick(r.android, 8), chrome: pick(r.chrome, 4), ios: pick(r.ios, 4) }));
+    const row = { stage: pick(r.stage, 20), text: pick(r.text, 200), status: pick(r.status, 10), perm: pick(r.perm, 12), standalone: r.standalone ? 1 : 0, android: pick(r.android, 8), chrome: pick(r.chrome, 4), ios: pick(r.ios, 4) };
+    console.log('push-problem', JSON.stringify(row));
+    // Kept too, so a problem can be looked at later: only the latest 200.
+    if (env.DB) {
+      try {
+        await env.DB.prepare('CREATE TABLE IF NOT EXISTS push_problems (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, stage TEXT, text TEXT, status TEXT, perm TEXT, standalone INTEGER, android TEXT, chrome TEXT, ios TEXT)').run();
+        await env.DB.batch([
+          env.DB.prepare('INSERT INTO push_problems (at, stage, text, status, perm, standalone, android, chrome, ios) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(Date.now(), row.stage, row.text, row.status, row.perm, row.standalone, row.android, row.chrome, row.ios),
+          env.DB.prepare('DELETE FROM push_problems WHERE id <= (SELECT MAX(id) - 200 FROM push_problems)'),
+        ]);
+      } catch (e) { console.log('push-problem-save', e.message); }
+    }
     return json({ ok: true });
   }
   const db = env.DB;
