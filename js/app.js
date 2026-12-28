@@ -638,7 +638,7 @@ function remindCard() {
     off: `<div class="row">${btn('push-on', 'Turn on reminders', 'bell', 'main')}</div><p class="sm mute">Your phone will ask for permission. You can turn them off any time.</p>`,
     ask: `<p class="pstat"><i></i>Your browser didn’t ask for permission.</p>${allowHelp()}<div class="row">${btn('push-on', 'Try again', 'bell', 'main')}</div>`,
     blocked: `<p class="pstat"><i></i>Notifications are blocked for Intentional ME.</p>${allowHelp()}<div class="row">${btn('push-on', 'Try again', 'bell')}</div>`,
-    install: '<p class="pstat"><i></i>Add the app to your Home Screen first.</p><p class="sm mute">On iPhone and iPad, reminders only work in the installed app. In Safari, tap Share, then “Add to Home Screen”. Open Intentional ME from there and turn reminders on here.</p>',
+    install: `<p class="pstat"><i></i>Add the app to your Home Screen first.</p><p class="sm mute">On iPhone and iPad, reminders only work in the installed app. Add it, open Intentional ME from your Home Screen, then turn reminders on here.</p><div class="row">${btn('install', 'Show me how', 'install', 'main')}</div>`,
     unsupported: '<p class="sm mute">This browser can’t show reminders. Try Chrome, Edge, Firefox or Safari, or add them to your calendar below.</p>',
     unavailable: '<p class="sm mute">Reminders aren’t available right now. You can still add them to your calendar below.</p>',
     offline: '<p class="sm mute">You’re offline. Connect to the internet to turn reminders on.</p>',
@@ -671,13 +671,12 @@ function allowHelp() {
 }
 function installCard() {
   if (Push.installed()) return card('Installed', '<p class="pstat on"><i></i>You’re using the installed app.</p><p class="sm mute">It opens from your home screen like any app, and works offline.</p>');
-  return card('Install on your phone', `${installPrompt ? `<div class="row">${btn('install', 'Install the app', 'install', 'main')}</div>` : ''}<p class="sm"><b>iPhone:</b> open this page in Safari, tap Share, then “Add to Home Screen”.</p><p class="sm"><b>Android:</b> open it in Chrome, tap the three dots, then “Install app”.</p><p class="sm mute">After that it opens like any app, even offline, and can send you reminders.</p>`);
+  return card('Install on your phone', `<p class="sm">Put Intentional ME on your home screen. It opens full screen like any app, works offline and can send you reminders. No app store needed.</p><div class="row">${btn('install', installPrompt && !PHONE ? 'Install the app' : 'Show me how', 'install', 'main')}</div>`);
 }
 // One gentle prompt on Home at a time: reminders first, then installing.
 function nudge() {
   if (mode !== 'own') return '';
   if (Push.state === 'off' && !nudged('push')) return `<div class="notice glow nudge"><span>${ic('bell')}<span><b>Never miss your daily intention.</b> A reminder each morning and evening.</span></span><span class="row">${btn('nudge-x', 'Not now', '', 'ghost', 'data-k="push"')}${btn('push-on', 'Turn on', '', 'main')}</span></div>`;
-  if (!Push.installed() && (installPrompt || Push.ios) && !nudged('install')) return `<div class="notice glow nudge"><span>${ic('install')}<span><b>Install Intentional ME.</b> ${installPrompt ? 'Open it from your home screen like any app, even offline.' : 'In Safari, tap Share, then “Add to Home Screen”.'}</span></span><span class="row">${btn('nudge-x', installPrompt ? 'Not now' : 'Got it', '', 'ghost', 'data-k="install"')}${installPrompt ? btn('install', 'Install', '', 'main') : ''}</span></div>`;
   return '';
 }
 
@@ -1079,6 +1078,55 @@ function openSheet(html, cls = '') {
   dlg.innerHTML = `<div class="sheet-in">${html}</div>`;
   dlg.showModal();
 }
+/* ---------- installing ---------- */
+// A floating "Install app" button stays until the app is installed. On phones it opens a guide with the steps for
+// that phone, plus a one-tap install where Chrome offers it. The guide also opens by itself once per visit.
+const PHONE = Push.ios ? 'ios' : Push.android ? 'android' : '';
+const IN_APP = /FBAN|FBAV|Instagram|Line\/|TikTok|musical_ly|Snapchat|; wv\)/.test(navigator.userAgent); // browsers inside other apps can't install
+const STEP_PIC = {
+  dots: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>', menu: '<path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="3"/>',
+  share: '<path d="M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1"/>', add: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>', check: '<path d="M5 12l5 5 9-10"/>',
+};
+const INSTALL_STEPS = {
+  ios: [['share', 'In <b>Safari</b>, tap <b>Share</b>. On newer iPhones it’s under <b>•••</b>.'], ['add', 'Scroll down and tap <b>Add to Home Screen</b>.'], ['check', 'Tap <b>Add</b>, then open Intentional ME from your Home Screen.']],
+  android: [['menu', 'In <b>Chrome</b>, tap <b>⋮</b> at the top right.'], ['add', 'Tap <b>Install app</b> or <b>Add to Home screen</b>.'], ['check', 'Tap <b>Install</b>, then open Intentional ME from your home screen.']],
+  desktop: [['add', 'In Chrome or Edge, click the <b>install icon</b> at the right of the address bar.'], ['check', 'Click <b>Install</b>.']],
+};
+function installNow() {
+  if (!installPrompt) return Promise.resolve(false);
+  const ev = installPrompt;
+  installPrompt = null;
+  ev.prompt();
+  return ev.userChoice.then(c => { installFab(); return c.outcome === 'accepted'; }, () => false);
+}
+function installGuide() {
+  const steps = INSTALL_STEPS[PHONE || 'desktop'], where = PHONE === 'ios' ? 'Safari' : 'Chrome';
+  const pic = k => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${STEP_PIC[k]}</svg>`;
+  openSheet(`<div class="ig-head"><img src="icons/icon-192.png" alt="" width="56" height="56"><div><h2 id="dlg-title">Add Intentional ME to your home screen</h2><p class="sm mute">It opens full screen like an app, works offline and can remind you each day. No app store needed.</p></div></div>
+    ${IN_APP ? `<p class="ig-warn">You’re inside another app’s browser, which can’t install apps. Open <b>${esc(location.host)}</b> in ${where} first.</p>` : ''}
+    <ol class="ig-steps">${steps.map(([k, t], i) => `<li><span class="ig-no">${i + 1}</span><span class="ig-text">${t}</span><span class="ig-pic">${pic(k)}</span></li>`).join('')}</ol>
+    <div class="ig-btns">${btn('install-now', 'Install now', 'install', 'main', installPrompt ? '' : 'hidden')}${btn('install-x', 'Not now', '', 'ghost')}</div>`, 'install');
+  dlg.setAttribute('aria-labelledby', 'dlg-title');
+}
+// Shows or hides the floating button. It needs a phone or a browser that offers installing.
+function installFab(on = !Push.installed() && (!!PHONE || !!installPrompt)) {
+  let f = $('#installfab');
+  if (!f) {
+    f = document.createElement('button');
+    f.type = 'button'; f.id = 'installfab'; f.dataset.act = 'install'; f.hidden = true;
+    f.setAttribute('aria-label', 'Install the Intentional ME app');
+    f.innerHTML = '<img src="icons/icon-192.png" alt="" width="30" height="30"><span>Install app</span>';
+    document.body.append(f);
+  }
+  f.hidden = !on;
+  document.body.classList.toggle('has-fab', on);
+}
+function offerInstall() {
+  if (!PHONE || Push.installed() || draft || !$('#setup').hidden || dlg.open) return;
+  try { if (sessionStorage.getItem('im.install-shown')) return; sessionStorage.setItem('im.install-shown', '1'); } catch { return; }
+  installGuide();
+}
+
 // Choosing colours, once, for planners made before setup asked for them. Closing it in any way counts as chosen.
 function colourSheet(refresh) {
   const body = `<p class="eyebrow">New in your planner</p><h2 id="dlg-title">Choose your colours</h2><p class="sm mute">Tap one to see it on your planner. You can change it any time in My settings.</p>${themes(S.theme)}<p class="field-label">Light or dark</p>${looks(S.look)}<div class="row end">${btn('colours-done', 'Save my colours', '', 'main')}</div>`;
@@ -1433,11 +1481,9 @@ const ACT = {
     if (Push.state === 'on') Push.sync(remindTimes());
   },
   'nudge-x'(d) { markNudge(d.k); render(); },
-  install() {
-    if (!installPrompt) return;
-    installPrompt.prompt();
-    installPrompt.userChoice.finally(() => { installPrompt = null; markNudge('install'); render(); });
-  },
+  install() { if (PHONE || !installPrompt) installGuide(); else installNow(); },
+  'install-now'() { installNow().then(() => { if (dlg.classList.contains('install')) dlg.close(); }); },
+  'install-x'() { dlg.close(); },
   calendar() {
     const d = today().replace(/-/g, ''), st = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
     const ev = (t, s, i) => ['BEGIN:VEVENT', `UID:intentional-me-${i}-${d}`, `DTSTAMP:${st}`, `DTSTART:${d}T${t.replace(':', '')}00`, 'DURATION:PT10M', 'RRULE:FREQ=DAILY', `SUMMARY:${s}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${s}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'];
@@ -1731,7 +1777,7 @@ function introSync() {
 }
 const introTo = n => { const el = $('#slides'); el?.scrollTo({ left: n * el.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
 document.addEventListener('scroll', e => { if (e.target.id === 'slides') introSync(); }, true);
-document.addEventListener('launched', () => { introAt = -1; introSync(); setTimeout(offerColours, 400); });
+document.addEventListener('launched', () => { introAt = -1; introSync(); installFab(); setTimeout(() => { offerColours(); setTimeout(offerInstall, 900); }, 400); });
 addEventListener('resize', () => { if (introAt >= 0 && $('#slides')) { const n = introAt; $('#slides').scrollLeft = n * $('#slides').clientWidth; } });
 
 function finishSetup() {
@@ -1753,8 +1799,16 @@ function finishSetup() {
 
 /* ---------- events ---------- */
 // Android and desktop Chrome offer an install prompt; keep it for our own Install button.
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; if (!dlg.open && ['home', 'settings'].includes(route()[0])) render(); });
-addEventListener('appinstalled', () => { installPrompt = null; markNudge('install'); toast('Intentional ME is installed. Open it from your home screen.'); });
+addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); installPrompt = e; installFab();
+  if (dlg.open && dlg.classList.contains('install')) dlg.querySelector('[data-act="install-now"]')?.removeAttribute('hidden');
+  if (!dlg.open && route()[0] === 'settings') render();
+});
+addEventListener('appinstalled', () => {
+  installPrompt = null; installFab(false);
+  if (dlg.open && dlg.classList.contains('install')) dlg.close();
+  toast('Intentional ME is installed. Open it from your home screen.');
+});
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (!e.target.closest('#mega, #megabtn')) { $('#mega').hidden = true; $('#megabtn').setAttribute('aria-expanded', 'false'); }
