@@ -146,7 +146,7 @@ function blank() {
     currency: guessCurrency(), theme: 'layers', look: 'dark', verse: true, areas: [], habits: [], habitLog: {},
     rhythm: RHYTHM.map(([time, text]) => ({ id: uid(), time, text })),
     tasks: [], top3: {}, days: {}, focus: {}, goals: [], money: [], moneyGoal: null, budget: {}, board: [], roadmap: {}, reviews: [], ideas: [],
-    lastBackup: '', remind: ['06:30', '21:00'], remindOn: [true, true],
+    lastBackup: '', remind: ['06:30', '21:00'], remindOn: [true, true], colours: false,
     // Added in the 2027 edition. Starter lists use fixed ids so two devices never duplicate them.
     tiles: [...DEFAULT_TILES], journal: {}, affirm: AFFIRMATIONS.map((text, i) => ({ id: 'a' + i, text })), said: {},
     prayers: [], bible: 'proverbs', readLog: [], scriptures: [], growth: [], books: [],
@@ -236,7 +236,7 @@ function clean(raw) {
   const dict = (k, ok) => { s[k] = Object.fromEntries(Object.entries(s[k]).filter(([, v]) => ok(v))); };
   const dated = x => ({ date: isDate(x.date) ? x.date : today() });
   s.photo = pic(s.photo);
-  s.theme = { lavender: 'violet', terracotta: 'layers', sunset: 'layers', blush: 'brand' }[s.theme] || s.theme; // palettes renamed in 2027
+  s.theme = { sunset: 'terracotta' }[s.theme] || s.theme; // an early palette name
   s.theme = Object.hasOwn(THEMES, s.theme) ? s.theme : 'brand';
   s.look = one(s.look, ['auto', 'light', 'dark'], 'auto');
   s.bible = Object.hasOwn(PLANS, s.bible) ? s.bible : 'proverbs';
@@ -247,6 +247,7 @@ function clean(raw) {
   s.readLog = [...new Set(s.readLog.filter(isDate))];
   s.remind = ['06:30', '21:00'].map((d, i) => isTime(s.remind[i]) ? s.remind[i] : d);
   s.remindOn = [0, 1].map(i => !Array.isArray(s.remindOn) || s.remindOn[i] !== false);
+  s.colours = raw.colours === true; // has chosen colours (setup or the one-time picker)
   if (!isDate(s.lastBackup)) s.lastBackup = '';
   s.bounds = Object.fromEntries(['attention', 'stop', 'distract', 'limits'].map(k => [k, typeof s.bounds[k] === 'string' ? s.bounds[k] : '']));
   rows('habits', () => ({}));
@@ -426,7 +427,7 @@ function currencyOpts(v) {
   const all = Intl.supportedValuesOf ? Intl.supportedValuesOf('currency') : [];
   return opts([...new Set([...TOP_CURRENCIES, v, ...all])].map(c => [c, `${symbol(c)} · ${names.of(c)} (${c})`]), v);
 }
-const themes = cur => `<div class="themes">${Object.entries(THEMES).map(([k, [n, a, b]]) => `<button type="button" class="theme" data-act="theme" data-k="${k}" aria-pressed="${k === cur}"><div><i style="background:${a}"></i><i style="background:${b}"></i></div>${n}</button>`).join('')}</div>`;
+const themes = cur => `<div class="themes">${Object.entries(THEMES).map(([k, [n, a, b, , paper, tint]]) => `<button type="button" class="theme" data-act="theme" data-k="${k}" aria-pressed="${k === cur}"><span class="dots"><i style="background:${a}"></i><i style="background:${paper || b}"></i><i style="background:${tint || '#141414'}"></i></span><b>${n}</b></button>`).join('')}</div>`;
 const looks = cur => `<div class="filters">${[['auto', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" class="chip" data-act="look" data-k="${k}" aria-pressed="${k === cur}">${l}</button>`).join('')}</div>`;
 
 function taskRow(t) {
@@ -1006,8 +1007,11 @@ function paint(theme, look) {
   r.style.setProperty('--second', second);
   r.style.setProperty('--on-accent', on);
   r.dataset.theme = look;
-  const dark = look === 'dark' || (look === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
-  document.querySelector('meta[name=theme-color]').content = dark ? '#060606' : '#f4f3ef';
+  const dark = look === 'dark' || (look === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches), paper = THEMES[theme][4];
+  // Soft palettes tint the page in light mode, like coloured paper.
+  if (paper && !dark) r.style.setProperty('--bg', paper);
+  else r.style.removeProperty('--bg');
+  document.querySelector('meta[name=theme-color]').content = dark ? '#060606' : paper || '#f4f3ef';
 }
 function fit(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
 function drawTasks() {
@@ -1074,6 +1078,17 @@ function openSheet(html, cls = '') {
   dlg.className = cls;
   dlg.innerHTML = `<div class="sheet-in">${html}</div>`;
   dlg.showModal();
+}
+// Choosing colours, once, for planners made before setup asked for them. Closing it in any way counts as chosen.
+function colourSheet(refresh) {
+  const body = `<p class="eyebrow">New in your planner</p><h2 id="dlg-title">Choose your colours</h2><p class="sm mute">Tap one to see it on your planner. You can change it any time in My settings.</p>${themes(S.theme)}<p class="field-label">Light or dark</p>${looks(S.look)}<div class="row end">${btn('colours-done', 'Save my colours', '', 'main')}</div>`;
+  if (refresh) { if (dlg.open && dlg.classList.contains('colours')) dlg.querySelector('.sheet-in').innerHTML = body; return; }
+  openSheet(body, 'colours');
+  dlg.setAttribute('aria-labelledby', 'dlg-title');
+  dlg.addEventListener('close', () => { if (mode === 'own' && !S.colours) commit(() => { S.colours = true; }); }, { once: true });
+}
+function offerColours() {
+  if (mode === 'own' && !S.colours && !draft && $('#setup').hidden && !dlg.open) colourSheet();
 }
 // Search and quick add, opened with "/" or Ctrl+K.
 let palItems = [], palSel = 0;
@@ -1357,8 +1372,9 @@ const ACT = {
   'tile-toggle'(d) { commit(() => { S.tiles = S.tiles.includes(d.k) ? S.tiles.filter(k => k !== d.k) : [...S.tiles, d.k]; }); },
   'tile-move'(d) { commit(() => { const i = S.tiles.indexOf(d.k), j = i + +d.n; if (j < 0 || j >= S.tiles.length) return; [S.tiles[i], S.tiles[j]] = [S.tiles[j], S.tiles[i]]; }); },
   'tile-reset'() { commit(() => { S.tiles = [...DEFAULT_TILES]; }, 'Dashboard reset.'); },
-  theme(d) { if (draft) { grab(); draft.theme = d.k; drawSetup(); } else commit(() => { S.theme = d.k; }); },
-  look(d) { if (draft) { grab(); draft.look = d.k; drawSetup(); } else commit(() => { S.look = d.k; }); },
+  theme(d) { if (draft) { grab(); draft.theme = d.k; drawSetup(); } else { commit(() => { S.theme = d.k; }); colourSheet(true); } },
+  look(d) { if (draft) { grab(); draft.look = d.k; drawSetup(); } else { commit(() => { S.look = d.k; }); colourSheet(true); } },
+  'colours-done'() { dlg.close(); },
   'list-x'(d) { commit(() => { S[d.k].splice(d.i, 1); }, 'Removed.'); },
   'rhythm-add'() { commit(() => { S.rhythm.push({ id: uid(), time: '12:00', text: 'New block' }); }); },
   photo() { pick('image/*', false, async ([f]) => { const p = await shrink(f, 320); commit(() => { S.photo = p; }); }); },
@@ -1608,7 +1624,7 @@ async function boardImage() {
 
 /* ---------- setup wizard ---------- */
 let draft = null, step = 0;
-const LAST = 6;
+const LAST = 7;
 // Answers are kept on the device as they are given, so leaving halfway loses nothing.
 function keepDraft() {
   const { name, word, vision, areas, habits, goalText, theme, look, currency, verse } = draft;
@@ -1652,11 +1668,12 @@ function drawSetup(move) {
   const [t, s, body] = [
     () => [`${y} is your year<br>to <em>become</em>.`, 'This is your personal space to dream, plan, grow, reflect and become more intentional about the life you are building.', `<p class="welcome-line">Don’t just let the days pass. Give each day a purpose.</p><ul class="xp-list">${EXPERIENCES.map(([k, n, l]) => `<li class="x-${k}"><b>${n}</b><span>${l}</span></li>`).join('')}</ul>`],
     () => ['Hello, Intentional Me!', `This app belongs to you. Let’s make it yours in two minutes.`, input('data-d="name"', 'What should we call you?', 'Your first name', draft.name)],
+    () => ['Choose your colours.', 'Tap one to see it. You can change it any time in My settings.', `${themes(draft.theme)}<p class="field-label">Light or dark</p>${looks(draft.look)}`],
     () => [`Your word for ${y}.`, 'A word to return to when things get loud, and a sentence about where you are heading.', input('data-d="word"', `My word for ${y}`, 'e.g. Intentional, Courage, Rest', draft.word) + `<label class="field"><span>My vision</span><textarea data-d="vision" placeholder="By the end of ${y}, I want to…">${esc(draft.vision)}</textarea></label>`],
     () => ['The parts of your life.', 'Choose the areas you want to be intentional about. You can change them later.', chips('areas', AREAS)],
     () => ['Three goals that matter.', `What would make you proud of ${y}? Numbers and steps can come later.`, ['e.g. Build a safety net', 'e.g. Read 20 books', 'e.g. Pray every morning'].map((p, i) => input(`data-g="${i}"`, `Goal ${i + 1}`, p, draft.goalText[i])).join('')],
     () => ['Small daily habits.', 'Three to five is plenty. You’ll tick them off each day.', chips('habits', HABITS)],
-    () => ['Make it feel like you.', 'Pick your colours and a couple of last details.', `${themes(draft.theme)}${looks(draft.look)}<label class="field"><span>Daily Bible verse on my home page</span><select data-d="verse">${opts([['1', 'Yes, please'], ['', 'No, thank you']], draft.verse ? '1' : '')}</select></label><label class="field"><span>My currency</span><select data-d="currency">${currencyOpts(draft.currency)}</select></label>`],
+    () => ['A couple of last details.', 'Both can be changed later in My settings.', `<label class="field"><span>Daily Bible verse on my home page</span><select data-d="verse">${opts([['1', 'Yes, please'], ['', 'No, thank you']], draft.verse ? '1' : '')}</select></label><label class="field"><span>My currency</span><select data-d="currency">${currencyOpts(draft.currency)}</select></label>`],
   ][step]();
   paint(draft.theme, draft.look);
   keepDraft();
@@ -1714,12 +1731,13 @@ function introSync() {
 }
 const introTo = n => { const el = $('#slides'); el?.scrollTo({ left: n * el.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
 document.addEventListener('scroll', e => { if (e.target.id === 'slides') introSync(); }, true);
-document.addEventListener('launched', () => { introAt = -1; introSync(); });
+document.addEventListener('launched', () => { introAt = -1; introSync(); setTimeout(offerColours, 400); });
 addEventListener('resize', () => { if (introAt >= 0 && $('#slides')) { const n = introAt; $('#slides').scrollLeft = n * $('#slides').clientWidth; } });
 
 function finishSetup() {
   const { goalText, ...s } = draft, old = [mode, S];
   s.habits = s.habits.map(name => ({ id: uid(), name }));
+  s.colours = true;
   s.goals = goalText.filter(Boolean).map(title => ({ id: uid(), title, area: '', by: `${s.year}-12-31`, target: 0, unit: '', now: 0, why: '', steps: [] }));
   mode = 'own'; S = s;
   if (!save()) { [mode, S] = old; return false; }
