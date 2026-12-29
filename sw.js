@@ -1,7 +1,7 @@
 // Network first, so updates arrive straight away; the cache is only used offline.
 // Raise CACHE and the ?v= number in index.html together whenever files change.
-const CACHE = 'intentional-me-v12';
-const FILES = ['./', 'css/app.css?v=12', 'js/data.js?v=12', 'js/sync.js?v=12', 'js/push.js?v=12', 'js/app.js?v=12', 'privacy.html', 'manifest.webmanifest', 'fonts/onest.woff2', 'icons/emblem.webp', 'icons/splash.webp', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'intentional-me-v13';
+const FILES = ['./', 'css/app.css?v=13', 'js/data.js?v=13', 'js/sync.js?v=13', 'js/push.js?v=13', 'js/app.js?v=13', 'privacy.html', 'manifest.webmanifest', 'fonts/onest.woff2', 'icons/emblem.webp', 'icons/splash.webp', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
