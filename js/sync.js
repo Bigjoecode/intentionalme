@@ -20,7 +20,7 @@ function merge(base, mine, theirs, key = '') {
   const isObj = x => !!x && typeof x === 'object';
   if (Array.isArray(mine) && Array.isArray(theirs)) {
     const old = Array.isArray(base) ? base : [];
-    if (['areas', 'habitLog', 'careLog', 'said', 'readLog'].includes(key)) return [...mine.filter(x => theirs.includes(x) || !old.includes(x)), ...theirs.filter(x => !mine.includes(x) && !old.includes(x))];
+    if (['areas', 'habitLog', 'careLog', 'said', 'readLog', 'paid'].includes(key)) return [...mine.filter(x => theirs.includes(x) || !old.includes(x)), ...theirs.filter(x => !mine.includes(x) && !old.includes(x))];
     const rows = [...mine, ...theirs];
     if (rows.every(x => isObj(x) && x.id)) {
       const find = (l, id) => l.find(x => x?.id === id);
