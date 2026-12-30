@@ -192,10 +192,52 @@ async function push(request, env, url, b) {
   return json({ ok: true });
 }
 
+/* ---------- yearly access codes ---------- */
+// Each code is sold once (Selar or Nestuge) and unlocks one year. Only a hash of the code is stored.
+// A code belongs to the first account (or, signed out, the first device) that uses it; using it again there is fine.
+const ACCESS_TABLE = 'CREATE TABLE IF NOT EXISTS access_codes (hash TEXT PRIMARY KEY, year INTEGER NOT NULL, batch TEXT, created_at INTEGER NOT NULL, used_by TEXT, used_at INTEGER)';
+const CODE = /^IM(\d\d)-([0-9A-HJKMNP-TV-Z]{5})-([0-9A-HJKMNP-TV-Z]{5})$/; // Crockford letters: no I, L, O or U
+// Lets people type a code loosely: any case, spaces or dashes, and O for 0, I or L for 1.
+const tidyCode = raw => {
+  const s = String(raw || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  if (s.length !== 14 || !s.startsWith('IM')) return '';
+  const r = s.slice(2).replace(/O/g, '0').replace(/[IL]/g, '1');
+  return `IM${r.slice(0, 2)}-${r.slice(2, 7)}-${r.slice(7)}`;
+};
+async function access(request, env, url) {
+  if (!env.DB) return json({ error: 'not-set-up' }, 503);
+  if (request.method !== 'POST') return json({ error: 'not-found' }, 404);
+  if (request.headers.get('origin') !== url.origin) return json({ error: 'bad-origin' }, 403);
+  let body;
+  try { body = JSON.parse((await request.text()).slice(0, 1000)); } catch { return json({ error: 'bad-json' }, 400); }
+  const code = tidyCode(body?.code), device = String(body?.device || '');
+  if (!CODE.test(code)) return json({ error: 'bad-code' }, 400);
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(device)) return json({ error: 'bad-device' }, 400);
+  const db = env.DB;
+  await db.prepare(ACCESS_TABLE).run();
+  // Signed in: the code belongs to the account, so it works on every device that signs in.
+  let who = 'd:' + device;
+  const token = readCookie(request, SESSION);
+  if (token) {
+    const s = await db.prepare('SELECT user_id FROM sessions WHERE hash = ? AND expires_at > ?').bind(hex(await sha(token)), Date.now()).first().catch(() => null);
+    if (s) who = 'u:' + s.user_id;
+  }
+  const hash = hex(await sha('im-access:' + code));
+  const row = await db.prepare('SELECT year, used_by FROM access_codes WHERE hash = ?').bind(hash).first();
+  if (!row) return json({ error: 'unknown' }, 404);
+  if (row.used_by && row.used_by !== who) return json({ error: 'used' }, 409);
+  if (!row.used_by) {
+    const r = await db.prepare('UPDATE access_codes SET used_by = ?, used_at = ? WHERE hash = ? AND used_by IS NULL').bind(who, Date.now(), hash).run();
+    if (!r.meta?.changes) return json({ error: 'used' }, 409); // someone else got there first
+  }
+  return json({ ok: true, year: row.year });
+}
+
 /* ---------- routes ---------- */
 async function route({ request, env, params }) {
   const url = new URL(request.url), [a, b] = [].concat(params.path || []), is = (m, x) => request.method === m && a === x;
   if (a === 'push') return push(request, env, url, b);
+  if (a === 'access' && b === 'redeem') return access(request, env, url);
   const ready = !!(env.DB && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
   if (!ready) return is('GET', 'me') ? json({ ready: false, user: null }) : json({ error: 'not-set-up' }, 503);
   if (request.method !== 'GET' && request.headers.get('origin') !== url.origin) return json({ error: 'bad-origin' }, 403);

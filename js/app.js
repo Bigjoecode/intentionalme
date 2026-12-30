@@ -133,7 +133,7 @@ const WATER = 8;
 
 /* ---------- state ---------- */
 // Sample data has its own key, so exploring can never overwrite a real planner.
-const KEY = { own: 'intentionalme.planner', sample: 'intentionalme.sample', mode: 'intentionalme.mode', damaged: 'intentionalme.planner.damaged', link: 'intentionalme.link', draft: 'intentionalme.setup', nudge: 'intentionalme.nudge' };
+const KEY = { device: 'intentionalme.device', own: 'intentionalme.planner', sample: 'intentionalme.sample', mode: 'intentionalme.mode', damaged: 'intentionalme.planner.damaged', link: 'intentionalme.link', draft: 'intentionalme.setup', nudge: 'intentionalme.nudge' };
 
 function guessCurrency() {
   const z = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
@@ -146,7 +146,7 @@ function blank() {
     currency: guessCurrency(), theme: 'layers', look: 'dark', verse: true, areas: [], habits: [], habitLog: {},
     rhythm: RHYTHM.map(([time, text]) => ({ id: uid(), time, text })),
     tasks: [], top3: {}, days: {}, focus: {}, goals: [], money: [], moneyGoal: null, budget: {}, board: [], roadmap: {}, reviews: [], ideas: [],
-    lastBackup: '', remind: ['06:30', '21:00'], remindOn: [true, true], colours: false,
+    lastBackup: '', remind: ['06:30', '21:00'], remindOn: [true, true], colours: false, paid: [],
     // Added in the 2027 edition. Starter lists use fixed ids so two devices never duplicate them.
     tiles: [...DEFAULT_TILES], journal: {}, affirm: AFFIRMATIONS.map((text, i) => ({ id: 'a' + i, text })), said: {},
     prayers: [], bible: 'proverbs', readLog: [], scriptures: [], growth: [], books: [],
@@ -247,6 +247,7 @@ function clean(raw) {
   s.readLog = [...new Set(s.readLog.filter(isDate))];
   s.remind = ['06:30', '21:00'].map((d, i) => isTime(s.remind[i]) ? s.remind[i] : d);
   s.remindOn = [0, 1].map(i => !Array.isArray(s.remindOn) || s.remindOn[i] !== false);
+  s.paid = [...new Set(s.paid.map(Number).filter(y => Number.isInteger(y) && y > 2027 && y < 2100))]; // years unlocked with a code
   s.colours = raw.colours === true; // has chosen colours (setup or the one-time picker)
   if (!isDate(s.lastBackup)) s.lastBackup = '';
   s.bounds = Object.fromEntries(['attention', 'stop', 'distract', 'limits'].map(k => [k, typeof s.bounds[k] === 'string' ? s.bounds[k] : '']));
@@ -293,6 +294,12 @@ function store() {
   catch { toast('This device is out of space, so that was not saved. Try removing a picture.'); return false; }
 }
 function save() {
+  if (mode === 'own' && access().state === 'locked') {
+    S = read(KEY.own) || S; // keep what's stored; the change is dropped
+    renewSheet();
+    render();
+    return false;
+  }
   if (!store()) return false;
   if (mode === 'own') Sync.changed();
   return true;
@@ -1045,10 +1052,12 @@ function render() {
   const notice = mode === 'sample' ? `<div class="notice"><span><b>This is sample data.</b> Explore freely, none of it is real.</span>${btn('own', localStorage.getItem(KEY.own) ? 'Back to my planner' : 'Start my own planner', '', 'main')}</div>` : '';
   const safe = mode === 'own' && p === 'home' && Sync.me.ready && !Sync.me.user && Sync.me.state !== 'offline' ? `<div class="notice"><span><b>${linked() ? 'You’ve been signed out.' : 'Your planner is only on this device.'}</b> Sign in so you never lose it.</span>${btn('signin', 'Sign in with Google', '', 'main')}</div>` : '';
   const moved = main.dataset.page !== p || main.dataset.sub !== (sub || '');
-  main.innerHTML = notice + safe + VIEW[p](sub);
+  main.innerHTML = notice + safe + renewBar() + VIEW[p](sub);
   main.classList.toggle('enter', moved);
   main.dataset.page = p;
   main.dataset.sub = sub || '';
+  // A locked year can be read, not changed: typing would only bring up the renewal sheet.
+  if (mode === 'own' && access().state === 'locked') main.querySelectorAll('input, textarea, select').forEach(e => { e.disabled = true; });
   // Section pages open on their photo. A full address: inside a CSS variable a relative one would be read from css/.
   const ph = SECTIONS[p] && main.querySelector('.phead');
   if (ph) { ph.classList.add('pic'); ph.style.setProperty('--pic', `url("${new URL(PIC(p), location.href).href}")`); }
@@ -1132,6 +1141,62 @@ function offerInstall() {
   if (!PHONE || Push.installed() || draft || !$('#setup').hidden || dlg.open) return;
   try { if (sessionStorage.getItem('im.install-shown')) return; sessionStorage.setItem('im.install-shown', '1'); } catch { return; }
   installGuide();
+}
+
+/* ---------- renewing after the year ---------- */
+// The planner covers one year (S.year). From 1 January of each later year it needs a code for that year,
+// bought on Selar or Nestuge. Until then there are a few days' grace; after that the planner can be read
+// and backed up, but nothing new is saved. Sample data is never locked.
+function access(on = today()) {
+  const y = +on.slice(0, 4);
+  if (mode !== 'own' || y <= S.year || S.paid.includes(y)) return { state: 'open', year: y };
+  const until = plus(`${y}-01-01`, RENEW.graceDays - 1);
+  return { state: on <= until ? 'grace' : 'locked', year: y, until };
+}
+function renewBar() {
+  const a = access();
+  if (a.state === 'open') return '';
+  const lead = a.state === 'grace'
+    ? `<b>Renew for ${a.year}.</b> Your ${S.year} year has ended. Renew by ${fdate(a.until, { day: 'numeric', month: 'long' })} to keep planning.`
+    : `<b>Your ${S.year} year has ended.</b> Your records are safe to read and download. Renew for ${a.year} to keep planning.`;
+  return `<div class="notice glow renew-bar"><span>${ic('wins')}<span>${lead}</span></span>${btn('renew', `Renew for ${RENEW.price}`, '', 'main')}</div>`;
+}
+const deviceId = () => {
+  let d = '';
+  try { d = localStorage.getItem(KEY.device) || ''; if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem(KEY.device, d); } } catch { /* private mode */ }
+  return d || 'unknown-device-000';
+};
+function renewSheet(msg = '') {
+  const a = access(), y = a.year, links = [['selar', 'Pay on Selar'], ['nestuge', 'Pay on Nestuge']].filter(([k]) => RENEW[k]);
+  if (dlg.open && dlg.classList.contains('renew')) { const e = dlg.querySelector('.err'); if (e) e.textContent = msg; return; }
+  openSheet(`<p class="eyebrow">${S.year} Edition</p><h2 id="dlg-title">Renew for ${y}</h2>
+    <p class="sm">Keep planning, journalling and tracking your growth for another year. Your ${S.year} records stay with you.</p>
+    <ol class="ig-steps"><li><span class="ig-no">1</span><span class="ig-text">Pay <b>${RENEW.price}</b>${links.length ? '' : ' (the payment link is coming soon)'}.</span></li><li><span class="ig-no">2</span><span class="ig-text">You’ll get an access code like <b>IM${String(y).slice(2)}-XXXXX-XXXXX</b>.</span></li><li><span class="ig-no">3</span><span class="ig-text">Enter it below.</span></li></ol>
+    ${links.length ? `<div class="ig-btns">${links.map(([k, l]) => `<a class="btn main" href="${esc(RENEW[k])}" target="_blank" rel="noopener">${l}</a>`).join('')}</div>` : ''}
+    <form class="redeem" data-form="redeem" novalidate><label class="field"><span>My access code</span><input name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="IM${String(y).slice(2)}-XXXXX-XXXXX" required></label>
+    <p class="err" role="alert">${esc(msg)}</p>
+    ${Sync.me.ready && !Sync.me.user ? `<p class="sm mute">Sign in with Google first so your code works on all your devices. ${link('signin', 'Sign in')}</p>` : ''}
+    <div class="ig-btns"><button class="btn main">Unlock ${y}</button>${btn('backup', `Download my ${S.year} backup`, '', 'ghost')}${btn('install-x', a.state === 'locked' ? 'Just look at my records' : 'Not now', '', 'ghost')}</div></form>`, 'install renew');
+  dlg.setAttribute('aria-labelledby', 'dlg-title');
+}
+async function redeem(form) {
+  const code = form.code.value.trim(), b = form.querySelector('button.main');
+  if (!code) return renewSheet('Enter the code you were sent after paying.');
+  b.disabled = true;
+  try {
+    const r = await fetch('api/access/redeem', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, device: deviceId() }), signal: AbortSignal.timeout(15000) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      renewSheet({ 'bad-code': 'That doesn’t look like an access code. It looks like IM28-XXXXX-XXXXX.', unknown: 'We couldn’t find that code. Check it and try again.', used: 'That code has already been used on another account or device.' }[j.error] || 'Something went wrong. Please try again.');
+      return;
+    }
+    S.paid = [...new Set([...S.paid, j.year])];
+    store(); Sync.changed(); // saved straight away: this is the change that unlocks
+    dlg.close();
+    render();
+    toast(`You’re all set for ${j.year}. Thank you!`);
+  } catch { renewSheet(navigator.onLine ? 'Couldn’t reach the server. Please try again.' : 'You’re offline. Connect to the internet to enter your code.'); }
+  finally { b.disabled = false; }
 }
 
 // Choosing colours, once, for planners made before setup asked for them. Closing it in any way counts as chosen.
@@ -1447,7 +1512,7 @@ const ACT = {
   },
   backup() {
     if (mode === 'sample') return toast('This is sample data, so there is nothing to back up yet.');
-    commit(() => { S.lastBackup = today(); });
+    if (access().state !== 'locked') commit(() => { S.lastBackup = today(); });
     download(`intentional-me-${today()}.json`, 'application/json', JSON.stringify(S));
     toast('Backup downloaded. Keep it somewhere safe.');
   },
@@ -1491,6 +1556,7 @@ const ACT = {
   install() { if (PHONE || !installPrompt) installGuide(); else installNow(); },
   'install-now'() { installNow().then(() => { if (dlg.classList.contains('install')) dlg.close(); }); },
   'install-x'() { dlg.close(); },
+  renew() { renewSheet(); },
   calendar() {
     const d = today().replace(/-/g, ''), st = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
     const ev = (t, s, i) => ['BEGIN:VEVENT', `UID:intentional-me-${i}-${d}`, `DTSTAMP:${st}`, `DTSTART:${d}T${t.replace(':', '')}00`, 'DURATION:PT10M', 'RRULE:FREQ=DAILY', `SUMMARY:${s}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${s}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'];
@@ -1870,7 +1936,8 @@ document.addEventListener('submit', e => {
   const f = e.target, { form: k, q, k: list, kind } = f.dataset;
   if (!k) return;
   e.preventDefault();
-  if (k === 'setup') return $('#own')?.value.trim() ? ACT['set-own']({ k: step === 3 ? 'areas' : 'habits' }) : ACT['set-next']();
+  if (k === 'setup') return $('#own')?.value.trim() ? ACT['set-own']({ k: $('#setup [data-act="set-own"]').dataset.k }) : ACT['set-next']();
+  if (k === 'redeem') return redeem(f);
   if (k === 'close') return toast('Day closed. Rest well.');
   const v = f.elements.v.value.trim();
   if (!v) return;

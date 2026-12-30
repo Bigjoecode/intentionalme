@@ -521,6 +521,10 @@ body.launching #installfab,body:has(#setup:not([hidden])) #installfab{display:no
 .ig-btns{display:grid;gap:8px;margin-top:20px}
 .ig-btns .btn{width:100%;justify-content:center;height:50px}
 .ig-btns [hidden]{display:none}
+.renew-bar{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+#dlg.renew .redeem{margin-top:20px;display:grid;gap:6px}
+#dlg.renew .redeem input{font:500 1.05rem var(--mono);letter-spacing:.06em;text-transform:uppercase}
+#dlg.renew .ig-steps li{padding:10px 14px}
 #dlg.colours .themes{margin-top:18px}
 #dlg.colours .row.end{justify-content:flex-end;margin-top:22px}
 .report{display:grid;gap:0}

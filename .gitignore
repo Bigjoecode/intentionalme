@@ -4,3 +4,6 @@ node_modules/
 .DS_Store
 Thumbs.db
 .dev.vars
+
+# access codes made by scripts/make-codes.mjs: the only copy, never commit
+codes/

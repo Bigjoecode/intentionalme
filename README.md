@@ -77,3 +77,17 @@ Until the keys are set, the settings page offers the calendar file instead.
 - `_headers`: security headers for Cloudflare Pages
 
 Planners saved by the earlier version load unchanged; new sections start empty.
+
+## Renewing after the year
+
+The planner covers one year (2027). From 1 January of a later year it asks for an access code for that year, with a
+7-day grace period. Without a code, people can still read their planner and download a backup, but nothing new is saved.
+Sample data is never locked.
+
+1. Make codes: `node scripts/make-codes.mjs 200 2028`. This writes `codes/codes-2028-<batch>.txt` (one code per line,
+   the only copy: keep it safe; `codes/` is not committed) and a `.sql` file with only the codes' hashes.
+2. Load the hashes: from `workers/reminders`, run the `npx wrangler d1 execute ... --file` command the script prints.
+3. Upload the codes to Selar and Nestuge so each buyer receives one.
+4. Paste the two product links into `RENEW` in `js/data.js`. The price shown is set there too.
+
+Each code works once: it belongs to the first Google account that uses it (or, signed out, the first device).
