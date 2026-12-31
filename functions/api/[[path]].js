@@ -2,8 +2,12 @@
 // Needs: a D1 database bound as DB, plus GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.
 // Until all three are set, /api/me answers { ready: false } and the app works on-device only.
 // Daily reminder notifications need the DB plus VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY (see README), and work without signing in.
+// Access codes and sales need the DB; code emails need GMAIL_USER and GMAIL_APP_PASSWORD, Nestuge sales NESTUGE_WEBHOOK_SECRET
+// (and NESTUGE_PRODUCT), and the seller's page (admin.html) ADMIN_KEY.
 
 import { sendPush, validZone, message } from '../../lib/webpush.js';
+import { sendMail, mailReady, goodAddress } from '../../lib/mail.js';
+import { codeMail } from '../../lib/codemail.js';
 
 const DAY = 864e5, SESSION_DAYS = 180, KEEP_COPIES = 30;
 const MAX_PLANNER = 1_500_000, MAX_IMAGE = 1_500_000, MAX_IMAGES = 300;
@@ -192,11 +196,22 @@ async function push(request, env, url, b) {
   return json({ ok: true });
 }
 
-/* ---------- yearly access codes ---------- */
-// Each code is sold once (Selar or Nestuge) and unlocks one year. Only a hash of the code is stored.
-// A code belongs to the first account (or, signed out, the first device) that uses it; using it again there is fine.
+/* ---------- access codes, sales and code emails ---------- */
+// Each code unlocks one year. Only a hash is kept in access_codes; codes sold through the app are also kept in
+// orders (with the buyer's email) so they can be emailed again.
+// A code belongs to the first account (or, signed out, the first device) that uses it. Signing in with a code
+// makes an account for it, which then works on up to MAX_DEVICES devices.
 const ACCESS_TABLE = 'CREATE TABLE IF NOT EXISTS access_codes (hash TEXT PRIMARY KEY, year INTEGER NOT NULL, batch TEXT, created_at INTEGER NOT NULL, used_by TEXT, used_at INTEGER)';
+const ORDER_TABLES = [
+  ACCESS_TABLE,
+  'CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, source TEXT NOT NULL, ref TEXT, email TEXT NOT NULL, name TEXT NOT NULL, amount INTEGER, code TEXT NOT NULL, hash TEXT NOT NULL, year INTEGER NOT NULL, created_at INTEGER NOT NULL, emailed_at INTEGER, mail_error TEXT)',
+  'CREATE INDEX IF NOT EXISTS orders_email ON orders (email)',
+];
+let ordersReady;
+const prepareOrders = db => ordersReady ||= db.batch(ORDER_TABLES.map(t => db.prepare(t))).catch(e => { ordersReady = null; throw e; });
 const CODE = /^IM(\d\d)-([0-9A-HJKMNP-TV-Z]{5})-([0-9A-HJKMNP-TV-Z]{5})$/; // Crockford letters: no I, L, O or U
+const ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const MAX_DEVICES = 5, HELP = 'hello.intentionalme@gmail.com';
 // Lets people type a code loosely: any case, spaces or dashes, and O for 0, I or L for 1.
 const tidyCode = raw => {
   const s = String(raw || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
@@ -204,40 +219,190 @@ const tidyCode = raw => {
   const r = s.slice(2).replace(/O/g, '0').replace(/[IL]/g, '1');
   return `IM${r.slice(0, 2)}-${r.slice(2, 7)}-${r.slice(7)}`;
 };
-async function access(request, env, url) {
+const codeHash = async code => hex(await sha('im-access:' + code));
+const newCode = year => { const p = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b => ABC[b & 31]).join(''); return `IM${String(year).slice(2)}-${p()}-${p()}`; };
+// Bought before December: this edition's year (2027 at the earliest). Bought in December: next year's renewal.
+const saleYear = (now = new Date()) => Math.max(2027, now.getUTCFullYear() + (now.getUTCMonth() === 11 ? 1 : 0));
+const cleanEmail = e => String(e || '').trim().toLowerCase().slice(0, 200);
+const same = async (a, b) => { const [x, y] = await Promise.all([sha(String(a)), sha(String(b))]); return crypto.subtle.timingSafeEqual ? crypto.subtle.timingSafeEqual(x, y) : hex(x) === hex(y); };
+
+async function mailCodes(env, db, url, rows) {
+  if (!rows.length) return { emailed: false, error: 'none' };
+  const { subject, text, html } = codeMail({ site: url.origin, help: HELP, codes: rows.map(r => ({ code: r.code, year: r.year })), name: rows[0].name });
+  try {
+    await sendMail(env, { to: rows[0].email, subject, text, html });
+    await db.batch(rows.map(r => db.prepare('UPDATE orders SET emailed_at = ?, mail_error = NULL WHERE id = ?').bind(Date.now(), r.id)));
+    return { emailed: true };
+  } catch (e) {
+    const error = String(e?.message || e).slice(0, 200);
+    console.error('code email failed', error);
+    await db.batch(rows.map(r => db.prepare('UPDATE orders SET mail_error = ? WHERE id = ?').bind(error, r.id)));
+    return { emailed: false, error };
+  }
+}
+// Makes a code for a sale and emails it. Safe to repeat: the same sale (source + ref) always gets the same code.
+async function issue(env, url, { source, ref, email, name, amount, year, send = true }) {
+  const db = env.DB;
+  await prepareOrders(db);
+  email = cleanEmail(email);
+  if (!goodAddress(email)) return { error: 'bad-email' };
+  const id = ref ? `${source}:${String(ref).slice(0, 120)}` : `${source}:${crypto.randomUUID()}`;
+  let row = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first();
+  if (!row) {
+    const y = Number.isInteger(year) && year >= 2027 && year < 2100 ? year : saleYear(), code = newCode(y), hash = await codeHash(code), now = Date.now();
+    await db.batch([
+      db.prepare('INSERT INTO access_codes (hash, year, batch, created_at) VALUES (?, ?, ?, ?)').bind(hash, y, source, now),
+      db.prepare('INSERT INTO orders (id, source, ref, email, name, amount, code, hash, year, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING')
+        .bind(id, source, ref ? String(ref).slice(0, 120) : null, email, String(name || '').trim().slice(0, 120), Number.isFinite(+amount) ? Math.round(+amount) : null, code, hash, y, now),
+    ]);
+    row = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first(); // another delivery may have won
+  }
+  const mail = send && !row.emailed_at ? await mailCodes(env, db, url, [row]) : { emailed: !!row.emailed_at };
+  return { order: { ...row, ...(mail.emailed ? { emailed_at: row.emailed_at || Date.now(), mail_error: null } : { mail_error: mail.error || row.mail_error }) }, ...mail };
+}
+
+const sessionUser = async (request, db) => {
+  const token = readCookie(request, SESSION);
+  if (!token) return null;
+  return db.prepare('SELECT user_id FROM sessions WHERE hash = ? AND expires_at > ?').bind(hex(await sha(token)), Date.now()).first().catch(() => null);
+};
+async function newSession(db, userId) {
+  const token = random();
+  await db.batch([
+    db.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(Date.now()),
+    db.prepare('INSERT INTO sessions (hash, user_id, expires_at) VALUES (?, ?, ?)').bind(hex(await sha(token)), userId, Date.now() + SESSION_DAYS * DAY),
+  ]);
+  return cookie(SESSION, token, SESSION_DAYS * 86400);
+}
+
+async function access(request, env, url, b) {
   if (!env.DB) return json({ error: 'not-set-up' }, 503);
   if (request.method !== 'POST') return json({ error: 'not-found' }, 404);
   if (request.headers.get('origin') !== url.origin) return json({ error: 'bad-origin' }, 403);
   let body;
   try { body = JSON.parse((await request.text()).slice(0, 1000)); } catch { return json({ error: 'bad-json' }, 400); }
+  const db = env.DB;
+  await prepareOrders(db);
+
+  // Lost code: email every code bought with this address again. The answer is the same either way.
+  if (b === 'resend') {
+    const email = cleanEmail(body?.email);
+    if (!goodAddress(email)) return json({ error: 'bad-email' }, 400);
+    const { results } = await db.prepare('SELECT * FROM orders WHERE email = ? ORDER BY created_at DESC LIMIT 5').bind(email).all();
+    if (results.length && !results.some(r => r.emailed_at > Date.now() - 10 * 60e3)) await mailCodes(env, db, url, results);
+    return json({ ok: true });
+  }
+  if (b !== 'redeem' && b !== 'signin') return json({ error: 'not-found' }, 404);
   const code = tidyCode(body?.code), device = String(body?.device || '');
   if (!CODE.test(code)) return json({ error: 'bad-code' }, 400);
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(device)) return json({ error: 'bad-device' }, 400);
-  const db = env.DB;
-  await db.prepare(ACCESS_TABLE).run();
-  // Signed in: the code belongs to the account, so it works on every device that signs in.
-  let who = 'd:' + device;
-  const token = readCookie(request, SESSION);
-  if (token) {
-    const s = await db.prepare('SELECT user_id FROM sessions WHERE hash = ? AND expires_at > ?').bind(hex(await sha(token)), Date.now()).first().catch(() => null);
-    if (s) who = 'u:' + s.user_id;
-  }
-  const hash = hex(await sha('im-access:' + code));
+  const hash = await codeHash(code);
   const row = await db.prepare('SELECT year, used_by FROM access_codes WHERE hash = ?').bind(hash).first();
   if (!row) return json({ error: 'unknown' }, 404);
-  if (row.used_by && row.used_by !== who) return json({ error: 'used' }, 409);
-  if (!row.used_by) {
-    const r = await db.prepare('UPDATE access_codes SET used_by = ?, used_at = ? WHERE hash = ? AND used_by IS NULL').bind(who, Date.now(), hash).run();
-    if (!r.meta?.changes) return json({ error: 'used' }, 409); // someone else got there first
+  const signedIn = await sessionUser(request, db);
+
+  // Already signed in (Google or a code account): the code joins that account and works on all its devices.
+  if (b === 'redeem' || signedIn) {
+    const who = signedIn ? 'u:' + signedIn.user_id : 'd:' + device;
+    if (row.used_by && row.used_by !== who) return json({ error: 'used' }, 409);
+    if (!row.used_by) {
+      const r = await db.prepare('UPDATE access_codes SET used_by = ?, used_at = ? WHERE hash = ? AND used_by IS NULL').bind(who, Date.now(), hash).run();
+      if (!r.meta?.changes) return json({ error: 'used' }, 409); // someone else got there first
+    }
+    return json({ ok: true, year: row.year });
   }
-  return json({ ok: true, year: row.year });
+
+  // Signing in with the code: it has its own account, made the first time.
+  await prepareTables(db);
+  const sub = 'code:' + hash;
+  let user = row.used_by?.startsWith('u:') && await db.prepare('SELECT id, google_sub FROM users WHERE id = ?').bind(row.used_by.slice(2)).first();
+  if (user && user.google_sub !== sub) return json({ error: user.google_sub.startsWith('code:') ? 'linked' : 'google' }, 409); // joined another account
+  if (!user && row.used_by && row.used_by !== 'd:' + device && !row.used_by.startsWith('u:')) return json({ error: 'used' }, 409);
+  if (!user) {
+    const order = await db.prepare('SELECT email, name FROM orders WHERE hash = ?').bind(hash).first();
+    user = await db.prepare('INSERT INTO users (id, google_sub, email, name, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (google_sub) DO UPDATE SET google_sub = excluded.google_sub RETURNING id')
+      .bind(crypto.randomUUID(), sub, order?.email || `access code ${code.slice(0, 4)}-…-${code.slice(-5)}`, order?.name || '', Date.now()).first();
+    const r = await db.prepare('UPDATE access_codes SET used_by = ?, used_at = COALESCE(used_at, ?) WHERE hash = ? AND (used_by IS NULL OR used_by = ? OR used_by = ?)').bind('u:' + user.id, Date.now(), hash, 'd:' + device, row.used_by || '').run();
+    if (!r.meta?.changes) return json({ error: 'used' }, 409);
+  } else {
+    const { n } = await db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND expires_at > ?').bind(user.id, Date.now()).first();
+    if (n >= MAX_DEVICES) return json({ error: 'devices' }, 429);
+  }
+  return json({ ok: true, year: row.year, signedIn: true }, 200, await newSession(db, user.id));
+}
+
+/* ---------- payments ---------- */
+// Nestuge calls this after each successful payment (Settings → Developer → Webhooks, event transaction.succeeded).
+// Needs NESTUGE_WEBHOOK_SECRET; NESTUGE_PRODUCT (the product's resource ID) limits it to this product.
+async function nestuge(request, env, url) {
+  if (request.method !== 'POST') return json({ error: 'not-found' }, 404);
+  if (!env.DB || !env.NESTUGE_WEBHOOK_SECRET) return json({ error: 'not-set-up' }, 503);
+  const raw = await request.text();
+  if (raw.length > 100_000) return json({ error: 'too-big' }, 413);
+  const given = (request.headers.get('x-nestuge-signature') || '').trim().replace(/^sha256=/i, '').toLowerCase();
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.NESTUGE_WEBHOOK_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const want = hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(raw)));
+  if (!given || !await same(given, want)) return json({ error: 'bad-signature' }, 401);
+  let body;
+  try { body = JSON.parse(raw); } catch { return json({ error: 'bad-json' }, 400); }
+  const event = body.event || body.type || '', d = body.data || {};
+  const skip = why => { console.log('nestuge: skipped', why, d.txref || ''); return json({ ok: true, skipped: why }); };
+  if (event && event !== 'transaction.succeeded') return skip('event ' + event);
+  if (d.status && !/^(successful|success|succeeded|paid|completed)$/i.test(d.status)) return skip('status ' + d.status);
+  const product = String(d.resourceID ?? d.resourceId ?? d.product_id ?? d.product?.id ?? '');
+  if (env.NESTUGE_PRODUCT ? product !== String(env.NESTUGE_PRODUCT) : (String(d.currency || 'NGN').toUpperCase() === 'NGN' && Number(d.amount) < 5000)) return skip('another product ' + product);
+  const ref = d.txref || d.tx_ref || d.reference || d.id;
+  if (!ref) return skip('no reference');
+  const r = await issue(env, url, { source: 'nestuge', ref, email: d.customer?.email || d.email, name: d.customer?.name || d.name, amount: d.amount });
+  if (r.error) return skip(r.error);
+  return json({ ok: true, emailed: r.emailed });
+}
+
+/* ---------- the seller's page (admin.html) ---------- */
+// Needs ADMIN_KEY. Used to send codes for Selar sales (Selar's Starter plan has no webhooks) and to check sales.
+async function admin(request, env, url, b) {
+  if (!env.DB || !env.ADMIN_KEY) return json({ error: 'not-set-up' }, 503);
+  const given = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!given || !await same(given, env.ADMIN_KEY)) return json({ error: 'wrong-key' }, 401);
+  if (request.method !== 'GET' && request.headers.get('origin') !== url.origin) return json({ error: 'bad-origin' }, 403);
+  const db = env.DB;
+  await prepareOrders(db);
+  const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
+  const view = r => ({ id: r.id, source: r.source, ref: r.ref, email: r.email, name: r.name, amount: r.amount, code: r.code, year: r.year, created_at: r.created_at, emailed_at: r.emailed_at, mail_error: r.mail_error, used: !!r.used_by });
+  if (request.method === 'GET' && b === 'orders') {
+    const q = '%' + String(url.searchParams.get('q') || '').trim().toLowerCase() + '%';
+    const { results } = await db.prepare('SELECT o.*, a.used_by FROM orders o LEFT JOIN access_codes a ON a.hash = o.hash WHERE o.email LIKE ?1 OR lower(o.code) LIKE ?1 OR lower(o.ref) LIKE ?1 ORDER BY o.created_at DESC LIMIT 200').bind(q).all();
+    const counts = await db.prepare('SELECT source, COUNT(*) AS n FROM orders GROUP BY source').all();
+    return json({ orders: results.map(view), counts: counts.results, mail: mailReady(env), nestuge: !!env.NESTUGE_WEBHOOK_SECRET });
+  }
+  if (request.method === 'POST' && b === 'issue') {
+    const source = ['selar', 'nestuge', 'gift', 'manual'].includes(body.source) ? body.source : 'selar';
+    const r = await issue(env, url, { source, ref: String(body.ref || '').trim() || null, email: body.email, name: body.name, amount: body.amount, year: Number(body.year) || undefined, send: body.send !== false });
+    if (r.error) return json({ error: r.error }, 400);
+    return json({ order: view(r.order), emailed: r.emailed, mail_error: r.error || r.order.mail_error || null });
+  }
+  if (request.method === 'POST' && b === 'resend') {
+    const row = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(String(body.id || '')).first();
+    if (!row) return json({ error: 'not-found' }, 404);
+    if (body.email) { const e = cleanEmail(body.email); if (!goodAddress(e)) return json({ error: 'bad-email' }, 400); await db.prepare('UPDATE orders SET email = ? WHERE id = ?').bind(e, row.id).run(); row.email = e; }
+    const m = await mailCodes(env, db, url, [row]);
+    return json(m, m.emailed ? 200 : 502);
+  }
+  if (request.method === 'POST' && b === 'test-mail') {
+    const to = cleanEmail(body.to || env.GMAIL_USER);
+    try { await sendMail(env, { to, subject: 'Intentional ME: test email', text: 'Code emails from Intentional ME are working.', html: '<p>Code emails from <b>Intentional ME</b> are working.</p>' }); return json({ ok: true, to }); }
+    catch (e) { return json({ error: String(e?.message || e).slice(0, 200) }, 502); }
+  }
+  return json({ error: 'not-found' }, 404);
 }
 
 /* ---------- routes ---------- */
 async function route({ request, env, params }) {
   const url = new URL(request.url), [a, b] = [].concat(params.path || []), is = (m, x) => request.method === m && a === x;
   if (a === 'push') return push(request, env, url, b);
-  if (a === 'access' && b === 'redeem') return access(request, env, url);
+  if (a === 'access') return access(request, env, url, b);
+  if (a === 'pay' && b === 'nestuge') return nestuge(request, env, url);
+  if (a === 'admin') return admin(request, env, url, b);
   const ready = !!(env.DB && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
   if (!ready) return is('GET', 'me') ? json({ ready: false, user: null }) : json({ error: 'not-set-up' }, 503);
   if (request.method !== 'GET' && request.headers.get('origin') !== url.origin) return json({ error: 'bad-origin' }, 403);
@@ -255,7 +420,8 @@ async function route({ request, env, params }) {
       await db.prepare('UPDATE sessions SET expires_at = ? WHERE hash = ?').bind(Date.now() + SESSION_DAYS * DAY, hash).run();
       again = cookie(SESSION, token, SESSION_DAYS * 86400);
     }
-    return json({ ready, user: { id: user.id, email: user.email, name: user.name } }, 200, again);
+    const paid = (await db.prepare('SELECT DISTINCT year FROM access_codes WHERE used_by = ?').bind('u:' + user.id).all().catch(() => ({ results: [] }))).results.map(r => r.year);
+    return json({ ready, user: { id: user.id, email: user.email, name: user.name, paid } }, 200, again);
   }
   if (!user) return json({ error: 'signed-out' }, 401);
   const uid = user.id;

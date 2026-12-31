@@ -78,6 +78,34 @@ Until the keys are set, the settings page offers the calendar file instead.
 
 Planners saved by the earlier version load unchanged; new sections start empty.
 
+## Selling access codes
+
+A planner of your own needs an access code (₦5,000). Planners made before codes existed keep working, and the sample is
+always free. Buyers get a code like `IM27-XXXXX-XXXXX` by email, then choose **Sign in with my access code** in the app.
+That makes an account for the code, so the planner saves online and opens on up to 5 devices. Codes bought in December
+are for the next year; the same codes renew the planner each later year (see below).
+
+- **Nestuge (automatic):** in Settings → Developer, add a webhook to `https://intentionalme.pages.dev/api/pay/nestuge` for
+  `transaction.succeeded`. Set its secret as `NESTUGE_WEBHOOK_SECRET`, and the product's resource ID as `NESTUGE_PRODUCT`
+  (without it, any Nestuge sale of ₦5,000 or more gets a code). Each payment gets one code, emailed straight away.
+- **Selar (from the seller page):** Selar's Starter plan has no webhooks. When Selar emails you about a sale, open
+  `/admin.html`, enter the buyer's email and the order number, and the code is made and emailed. The same order number never
+  makes a second code. The page also lists every sale, and can resend or copy a code.
+- **After payment** both products redirect to `https://intentionalme.pages.dev/#welcome`, which says the code is on its way and
+  shows how to install the app. The link in the email (`/#code=...`) opens the app with the code filled in.
+- **Lost codes:** "Email it to me again" in the app resends every code bought with that email (at most every 10 minutes).
+
+Secrets (Cloudflare Pages → Settings → Variables and secrets, as encrypted values):
+
+| Name | What it is |
+| --- | --- |
+| `GMAIL_USER` | `hello.intentionalme@gmail.com`: code emails are sent from it |
+| `GMAIL_APP_PASSWORD` | a Google app password for that account (needs 2-Step Verification) |
+| `ADMIN_KEY` | the password for `/admin.html` |
+| `NESTUGE_WEBHOOK_SECRET`, `NESTUGE_PRODUCT` | from Nestuge, as above |
+
+Sales and codes are kept in the `orders` and `access_codes` tables. Gmail sends up to about 500 emails a day.
+
 ## Renewing after the year
 
 The planner covers one year (2027). From 1 January of a later year it asks for an access code for that year, with a
@@ -87,7 +115,7 @@ Sample data is never locked.
 1. Make codes: `node scripts/make-codes.mjs 200 2028`. This writes `codes/codes-2028-<batch>.txt` (one code per line,
    the only copy: keep it safe; `codes/` is not committed) and a `.sql` file with only the codes' hashes.
 2. Load the hashes: from `workers/reminders`, run the `npx wrangler d1 execute ... --file` command the script prints.
-3. Upload the codes to Selar and Nestuge so each buyer receives one.
+3. Give them out yourself (for example as gifts); sales get codes automatically, as above.
 4. Paste the two product links into `RENEW` in `js/data.js`. The price shown is set there too.
 
 Each code works once: it belongs to the first Google account that uses it (or, signed out, the first device).

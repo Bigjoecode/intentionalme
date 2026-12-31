@@ -21,9 +21,9 @@ const THEMES = {
 // Paste the Calendly or Cal.com link here. The booking page stays hidden until it is set.
 const BOOKING = { coach: 'Coach Vivian', url: '' };
 
-// Renewing after the year ends: people pay on Selar or Nestuge and get a one-time code (scripts/make-codes.mjs).
-// Paste the two product links here. A button only shows once its link is set.
-const RENEW = { price: '₦5,000', selar: '', nestuge: '', graceDays: 7 };
+// Access: people pay on Selar or Nestuge and get a one-time code by email (see README, "Selling access codes").
+// The same kind of code renews the planner each later year. A button only shows once its link is set.
+const RENEW = { price: '₦5,000', selar: 'https://selar.com/intentionalmeapp', nestuge: '', graceDays: 7, help: 'hello.intentionalme@gmail.com' };
 
 const AREAS = ['Personal', 'Spiritual', 'Family', 'Health', 'Career', 'Financial', 'Business', 'Learning', 'Relationships', 'Ministry', 'Home', 'Fun'];
 const HABITS = ['Prayer and Bible time', 'Exercise', 'Drink enough water', 'Read for 20 minutes', 'Phone-free first hour', 'Work on my biggest goal', 'Gratitude journal', 'Plan tomorrow', 'Family time', 'Asleep by 10:30 pm'];
