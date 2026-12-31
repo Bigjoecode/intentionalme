@@ -133,7 +133,7 @@ const WATER = 8;
 
 /* ---------- state ---------- */
 // Sample data has its own key, so exploring can never overwrite a real planner.
-const KEY = { device: 'intentionalme.device', own: 'intentionalme.planner', sample: 'intentionalme.sample', mode: 'intentionalme.mode', damaged: 'intentionalme.planner.damaged', link: 'intentionalme.link', draft: 'intentionalme.setup', nudge: 'intentionalme.nudge', pass: 'intentionalme.pass' };
+const KEY = { device: 'intentionalme.device', own: 'intentionalme.planner', sample: 'intentionalme.sample', mode: 'intentionalme.mode', damaged: 'intentionalme.planner.damaged', link: 'intentionalme.link', draft: 'intentionalme.setup', nudge: 'intentionalme.nudge', pass: 'intentionalme.pass', mycode: 'intentionalme.mycode' };
 
 function guessCurrency() {
   const z = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
@@ -995,7 +995,8 @@ const linked = () => !!Sync.link();
 function accountCard() {
   const u = Sync.me.user, l = Sync.link();
   if (!Sync.me.ready || mode !== 'own') return '';
-  if (u) return card('My account', `<p>Signed in as <b>${esc(u.email)}</b></p><p class="sm mute" data-saved></p><div class="row">${Sync.me.state === 'choose' ? btn('choose', 'Finish connecting', '', 'main') : btn('copies', 'See earlier copies')}${btn('signout', 'Sign out')}</div><p class="sm"><a class="link" href="privacy.html">Privacy</a></p>`, 'glow');
+  const mine = localStorage.getItem(KEY.mycode);
+  if (u) return card('My account', `<p>Signed in as <b>${esc(u.email)}</b></p>${mine ? `<p class="sm">My access code: <b>${esc(mine)}</b> ${link('paid-copy', 'Copy', `data-code="${esc(mine)}"`)}</p>` : ''}<p class="sm mute" data-saved></p><div class="row">${Sync.me.state === 'choose' ? btn('choose', 'Finish connecting', '', 'main') : btn('copies', 'See earlier copies')}${btn('signout', 'Sign out')}</div><p class="sm"><a class="link" href="privacy.html">Privacy</a></p>`, 'glow');
   return card(l ? 'Sign in again' : 'Keep my planner safe', `<p class="sm">${l ? `You were signed out of ${esc(l.user.email)}. Your planner is still here, but new changes are only on this device until you sign in.` : 'Sign in and your planner saves to your account by itself. If you lose your phone or clear your browser, it will still be there.'}</p>${btn('signin', 'Sign in with Google', '', 'main')}<p class="sm"><a class="link" href="privacy.html">How your information is used</a></p>`, 'glow');
 }
 function savedText() {
@@ -1252,6 +1253,7 @@ async function codeSignIn(form) {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return say(CODE_ERRORS[j.error] || 'Something went wrong. Please try again.');
     addPass(j.year);
+    try { localStorage.setItem(KEY.mycode, code.toUpperCase()); } catch { /* private mode */ }
     if (j.signedIn) {
       await Sync.start();
       const saved = read(KEY.own);
@@ -1269,6 +1271,56 @@ async function codeSignIn(form) {
   } catch { say(navigator.onLine ? 'Couldn’t reach the server. Please try again.' : 'You’re offline. Connect to the internet to sign in with your code.'); }
   finally { b.disabled = false; b.textContent = 'Sign in with my access code'; }
 }
+/* ---------- arriving from the payment link ---------- */
+// Selar sends buyers to /#paid=<token> after paying (and the PDF it emails has the same link).
+// The server makes this device's own code, the app signs in with it, and setup starts. No email needed.
+function drawPaid(state, code = '', msg = '') {
+  paint(draft?.theme || 'layers', draft?.look || 'dark');
+  $('#setup').hidden = false; $('#app').inert = true;
+  const install = PHONE && !Push.installed();
+  const body = state === 'wait'
+    ? `<h1>Payment received.<br><em>One moment…</em></h1><p class="lead">We’re making your personal access code.</p>`
+    : state === 'fail'
+      ? `<h1>Your code didn’t<br><em>come through</em>.</h1><p class="lead">${esc(msg)}</p>
+        <div class="between">${btn('paid-retry', 'Try again', '', 'main')}</div>
+        <div class="gate-more"><p>Still stuck? Email <a class="link" href="mailto:${RENEW.help}">${RENEW.help}</a> with your Selar receipt and we’ll send your code.</p><p>Already have a code? ${link('code-signin', 'Sign in with my access code')}</p></div>`
+      : `<span class="pill-label">Payment received · thank you</span>
+        <h1>You’re in.<br><em>Welcome.</em></h1>
+        <p class="lead">This is your personal access code. You’re already signed in here.</p>
+        <div class="paid-code"><b>${esc(code)}</b>${btn('paid-copy', 'Copy', '', '', `data-code="${esc(code)}"`)}</div>
+        <p class="sm">Keep it safe: take a screenshot or write it down. You’ll use it to sign in ${install ? 'from your home-screen app and ' : ''}on your other devices.</p>
+        ${install ? `<div class="gate-tip"><span>${ic('install')}<span><b>Next: add the app to your home screen.</b> Open it from there and choose “Sign in with my access code”.</span></span>${btn('install', 'Show me how')}</div>` : ''}
+        <div class="between"><span></span><button type="button" class="btn main" data-act="paid-go">Set up my planner</button></div>`;
+  $('#setup').innerHTML = `<div class="setup gate enter"><div class="brandline"><img src="icons/icon-192.png" alt="" width="44" height="44"><span><b>INTENTIONAL ME</b><small>${EDITION} Edition</small></span></div>${body}</div>`;
+  $('#setup').scrollTop = 0;
+}
+let paidToken = '';
+async function claimPaid(token = paidToken) {
+  paidToken = token;
+  drawPaid('wait');
+  const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }).then(async r => ({ ok: r.ok, ...(await r.json().catch(() => ({}))) }));
+  try {
+    const c = await post('api/access/claim', { token, device: deviceId() });
+    if (!c.ok) return drawPaid('fail', '', { 'bad-link': 'This payment link isn’t valid any more.', 'too-many': 'This connection has made too many codes today.' }[c.error] || 'Something went wrong on our side.');
+    // Sign in with it: a new account for the code, or the account this device is already signed in to.
+    const s = await post(Sync.me.user ? 'api/access/redeem' : 'api/access/signin', { code: c.code, device: deviceId() });
+    if (!s.ok && s.error !== 'devices') return drawPaid('fail', '', CODE_ERRORS[s.error] || 'Something went wrong on our side.');
+    addPass(c.year);
+    try { localStorage.setItem(KEY.mycode, c.code); } catch { /* private mode */ }
+    if (s.signedIn) await Sync.start();
+    const own = read(KEY.own);
+    if (own) { // renewing, or this device already has the planner
+      mode = 'own'; S = own;
+      S.paid = [...new Set([...S.paid, c.year])];
+      store(); Sync.changed(); localStorage.setItem(KEY.mode, 'own');
+      localStorage.removeItem(KEY.draft); endSetup(); render();
+      openSheet(`<span class="pill-label">Payment received · thank you</span><h2 id="dlg-title">You’re all set for ${c.year}</h2><p class="sm">Your access code, for signing in on other devices:</p><div class="paid-code"><b>${esc(c.code)}</b>${btn('paid-copy', 'Copy', '', '', `data-code="${esc(c.code)}"`)}</div><div class="ig-btns">${btn('install-x', 'Done', '', 'main')}</div>`, 'install');
+      return;
+    }
+    drawPaid('done', c.code);
+  } catch { drawPaid('fail', '', navigator.onLine ? 'We couldn’t reach the server.' : 'You’re offline. Connect to the internet, then tap Try again.'); }
+}
+
 function lostSheet(msg = '', ok = false) {
   openSheet(`<h2 id="dlg-title">Email my code again</h2><p class="sm">Enter the email address you paid with. We’ll send your code to it again.</p>
     <form data-form="lost" novalidate><label class="field"><span>My email</span><input name="email" type="email" autocomplete="email" required></label>
@@ -1749,6 +1801,9 @@ const ACT = {
   'code-signin'() { drawGate({ welcome: false }); },
   'gate-back'() { step = 0; drawIntro(true); },
   'gate-lost'() { lostSheet(); },
+  'paid-retry'() { claimPaid(); },
+  'paid-go'() { if (!draft) startSetup(); step = Math.max(step, 1); drawSetup(true); },
+  async 'paid-copy'(d) { try { await navigator.clipboard.writeText(d.code); toast('Code copied.'); } catch { toast('Copy didn’t work. Write the code down instead.'); } },
   'set-chip'(d) { const l = draft[d.k]; draft[d.k] = l.includes(d.v) ? l.filter(x => x !== d.v) : [...l, d.v]; drawSetup(); document.querySelector(`#setup [data-v="${CSS.escape(d.v)}"]`)?.focus(); },
   'set-own'(d) { const v = $('#own').value.trim(); if (v && !draft[d.k].includes(v)) draft[d.k].push(v); drawSetup(); $('#own').focus(); },
 };
@@ -2102,12 +2157,12 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { 
   if (own) localStorage.removeItem(KEY.draft);
   // Arriving from a payment (#welcome) or from the code email (#code=IM27-...).
   const arrival = (() => {
-    const h = location.hash, m = h.match(/^#code=([A-Za-z0-9%-]{10,40})$/);
-    if (!m && h !== '#welcome') return null;
+    const h = location.hash, m = h.match(/^#code=([A-Za-z0-9%-]{10,40})$/), p = h.match(/^#paid=([A-Za-z0-9_-]{16,80})$/);
+    if (!m && !p && h !== '#welcome') return null;
     history.replaceState(null, '', location.pathname + location.search + '#home');
-    return { welcome: h === '#welcome', code: m ? decodeURIComponent(m[1]) : '' };
+    return { welcome: h === '#welcome', code: m ? decodeURIComponent(m[1]) : '', paid: p ? p[1] : '' };
   })();
-  const toGate = () => { if (!read(KEY.own)) { startSetup(); drawGate(arrival); } };
+  const toGate = () => { if (arrival.paid) { if (!read(KEY.own)) startSetup(); return claimPaid(arrival.paid); } if (!read(KEY.own)) { startSetup(); drawGate(arrival); } };
   const back = new URLSearchParams(location.search).get('signin');
   if (back) history.replaceState(null, '', location.pathname + location.hash);
   const greet = () => {
@@ -2115,7 +2170,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { 
     else if (back === 'ok' && Sync.me.user && Sync.me.state === 'idle') toast('You’re signed in. Your planner now saves to your account.');
   };
   if (localStorage.getItem(KEY.mode) === 'sample' && !(arrival && !own)) { mode = 'sample'; S = read(KEY.sample) || sample(); render(); Sync.start().then(() => { if (!dlg.open) render(); }); }
-  else if (own) { S = own; render(); if (arrival) setTimeout(() => { if (access().state !== 'open') { renewSheet(); const i = dlg.querySelector('[name=code]'); if (i) i.value = arrival.code; } else toast('Your planner is already on this device. You’re all set.'); }, 2600); Sync.start().then(() => { if (!dlg.open && !document.activeElement?.matches('main input, main textarea, main select')) render(); greet(); }); }
+  else if (own) { S = own; render(); if (arrival?.paid) Sync.start().then(() => claimPaid(arrival.paid)); else if (arrival) setTimeout(() => { if (access().state !== 'open') { renewSheet(); const i = dlg.querySelector('[name=code]'); if (i) i.value = arrival.code; } else toast('Your planner is already on this device. You’re all set.'); }, 2600); Sync.start().then(() => { if (!dlg.open && !document.activeElement?.matches('main input, main textarea, main select')) render(); greet(); }); }
   else {
     // Nothing on this device: look for a planner in the account before offering setup.
     mode = 'sample'; S = sample(); render();

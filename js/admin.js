@@ -3,7 +3,7 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = t => t ? new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-const SOURCES = { selar: 'Selar', nestuge: 'Nestuge', gift: 'Gift', manual: 'Other' };
+const SOURCES = { link: 'Payment link', selar: 'Selar', nestuge: 'Nestuge', gift: 'Gift', manual: 'Other' };
 const ERRORS = {
   'wrong-key': 'That key isn’t right.', 'not-set-up': 'The seller page isn’t set up on the server yet (ADMIN_KEY is missing).',
   'bad-email': 'That email address doesn’t look right.', 'mail-not-set-up': 'Code emails aren’t set up yet, so nothing was sent. Copy the code and send it yourself.',
@@ -17,7 +17,8 @@ async function api(method, path, body) {
   return { ok: r.ok, ...j };
 }
 const say = (el, text, ok) => { el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'bad'); };
-const mailText = e => ERRORS[e] || (/^smtp-535/.test(e || '') ? 'Gmail didn’t accept the app password, so nothing was sent. Make a new app password and set it again.' : '') || (e ? `The email didn’t send (${e}). Copy the code and send it yourself, or try Resend.` : '');
+const mailText = e => ERRORS[e] || (/^smtp-535/.test(e || '') ? 'Gmail didn’t accept the app password, so nothing was sent. Make a new app password and set it again.' : '')
+  || (/^resend-403/.test(e || '') ? 'Resend won’t email buyers until your sending domain is verified (resend.com/domains). Copy the code and email it yourself for now.' : '') || (e ? `The email didn’t send (${e}). Copy the code and send it yourself, or try Resend.` : '');
 
 function signOut() { key = ''; sessionStorage.removeItem('im-admin'); $('#app').hidden = true; $('#login').hidden = false; }
 
@@ -26,16 +27,16 @@ async function load() {
   if (!r.ok) throw new Error(r.error || 'server');
   $('#status').innerHTML = [
     r.mail ? '<span class="pill ok">Code emails: on</span>' : '<span class="pill bad">Code emails: not set up</span>',
-    r.nestuge ? '<span class="pill ok">Nestuge sales: automatic</span>' : '<span class="pill bad">Nestuge webhook: not set up</span>',
+    r.nestuge ? '<span class="pill ok">Nestuge sales: automatic</span>' : '',
     '<span class="pill">Selar sales: send codes here</span>',
   ].join('');
   $('#counts').textContent = r.counts.map(c => `${SOURCES[c.source] || c.source}: ${c.n}`).join(' · ');
   $('#rows').innerHTML = r.orders.map(o => `<tr>
-    <td><b>${esc(o.name || o.email)}</b><br><span class="sm">${esc(o.name ? o.email : '')}</span></td>
+    <td><b>${esc(o.name || o.email || 'Paid through the link')}</b><br><span class="sm">${esc(o.name ? o.email : '')}</span></td>
     <td><span class="code">${esc(o.code)}</span><br><span class="sm">${o.year} · ${o.used ? 'in use' : 'not used yet'}</span></td>
     <td>${esc(SOURCES[o.source] || o.source)}<br><span class="sm">${esc(o.ref || '')} ${when(o.created_at)}</span></td>
-    <td>${o.emailed_at ? `<span class="pill ok">Sent ${when(o.emailed_at)}</span>` : `<span class="pill bad" title="${esc(o.mail_error || '')}">Not sent</span>`}</td>
-    <td><button type="button" data-resend="${esc(o.id)}">Resend</button> <button type="button" data-copy="${esc(o.code)}">Copy</button></td></tr>`).join('') || '<tr><td colspan="5" class="sm">No sales yet.</td></tr>';
+    <td>${o.source === 'link' ? '<span class="pill">Shown on screen</span>' : o.emailed_at ? `<span class="pill ok">Sent ${when(o.emailed_at)}</span>` : `<span class="pill bad" title="${esc(o.mail_error || '')}">Not sent</span>`}</td>
+    <td>${o.email ? `<button type="button" data-resend="${esc(o.id)}">Resend</button> ` : ''}<button type="button" data-copy="${esc(o.code)}">Copy</button></td></tr>`).join('') || '<tr><td colspan="5" class="sm">No sales yet.</td></tr>';
 }
 
 $('#loginf').addEventListener('submit', async e => {

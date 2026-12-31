@@ -2,7 +2,7 @@
 // Needs: a D1 database bound as DB, plus GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.
 // Until all three are set, /api/me answers { ready: false } and the app works on-device only.
 // Daily reminder notifications need the DB plus VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY (see README), and work without signing in.
-// Access codes and sales need the DB; code emails need GMAIL_USER and GMAIL_APP_PASSWORD, Nestuge sales NESTUGE_WEBHOOK_SECRET
+// Access codes and sales need the DB; code emails need RESEND_API_KEY (or GMAIL_USER and GMAIL_APP_PASSWORD), Nestuge sales NESTUGE_WEBHOOK_SECRET
 // (and NESTUGE_PRODUCT), and the seller's page (admin.html) ADMIN_KEY.
 
 import { sendPush, validZone, message } from '../../lib/webpush.js';
@@ -227,7 +227,7 @@ const cleanEmail = e => String(e || '').trim().toLowerCase().slice(0, 200);
 const same = async (a, b) => { const [x, y] = await Promise.all([sha(String(a)), sha(String(b))]); return crypto.subtle.timingSafeEqual ? crypto.subtle.timingSafeEqual(x, y) : hex(x) === hex(y); };
 
 async function mailCodes(env, db, url, rows) {
-  if (!rows.length) return { emailed: false, error: 'none' };
+  if (!rows.length || !rows[0].email) return { emailed: false, error: 'no-email' };
   const { subject, text, html } = codeMail({ site: url.origin, help: HELP, codes: rows.map(r => ({ code: r.code, year: r.year })), name: rows[0].name });
   try {
     await sendMail(env, { to: rows[0].email, subject, text, html });
@@ -245,7 +245,7 @@ async function issue(env, url, { source, ref, email, name, amount, year, send = 
   const db = env.DB;
   await prepareOrders(db);
   email = cleanEmail(email);
-  if (!goodAddress(email)) return { error: 'bad-email' };
+  if (!goodAddress(email) && !(source === 'link' && !email)) return { error: 'bad-email' }; // the payment link may not know the email
   const id = ref ? `${source}:${String(ref).slice(0, 120)}` : `${source}:${crypto.randomUUID()}`;
   let row = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first();
   if (!row) {
@@ -258,7 +258,7 @@ async function issue(env, url, { source, ref, email, name, amount, year, send = 
     row = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first(); // another delivery may have won
   }
   const mail = send && !row.emailed_at ? await mailCodes(env, db, url, [row]) : { emailed: !!row.emailed_at };
-  return { order: { ...row, ...(mail.emailed ? { emailed_at: row.emailed_at || Date.now(), mail_error: null } : { mail_error: mail.error || row.mail_error }) }, ...mail };
+  return { order: { ...row, ...(mail.emailed ? { emailed_at: row.emailed_at || Date.now(), mail_error: null } : { mail_error: mail.error || row.mail_error }) }, emailed: mail.emailed, mailError: mail.error || null };
 }
 
 const sessionUser = async (request, db) => {
@@ -291,6 +291,26 @@ async function access(request, env, url, b) {
     const { results } = await db.prepare('SELECT * FROM orders WHERE email = ? ORDER BY created_at DESC LIMIT 5').bind(email).all();
     if (results.length && !results.some(r => r.emailed_at > Date.now() - 10 * 60e3)) await mailCodes(env, db, url, results);
     return json({ ok: true });
+  }
+  // The private payment link (Selar's "redirect after payment" and the PDF it emails): only buyers see it.
+  // Opening it makes this device's own code. The same device always gets the same code; each internet
+  // connection can make 3 a day, so a shared link can't be used to hand out codes in bulk.
+  if (b === 'claim') {
+    if (!env.CLAIM_TOKEN || !await same(String(body?.token || ''), env.CLAIM_TOKEN)) return json({ error: 'bad-link' }, 403);
+    const device = String(body?.device || '');
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(device)) return json({ error: 'bad-device' }, 400);
+    let row = await db.prepare('SELECT code, year FROM orders WHERE id = ?').bind('link:' + device).first();
+    if (!row) {
+      const ip = hex(await sha('im-ip:' + (request.headers.get('cf-connecting-ip') || ''))).slice(0, 32);
+      await db.prepare('CREATE TABLE IF NOT EXISTS claims (ip TEXT NOT NULL, at INTEGER NOT NULL)').run();
+      const { n } = await db.prepare('SELECT COUNT(*) AS n FROM claims WHERE ip = ? AND at > ?').bind(ip, Date.now() - DAY).first();
+      if (n >= 3) return json({ error: 'too-many' }, 429);
+      await db.prepare('INSERT INTO claims (ip, at) VALUES (?, ?)').bind(ip, Date.now()).run();
+      const r = await issue(env, url, { source: 'link', ref: device, email: '', send: false });
+      if (r.error) return json({ error: r.error }, 400);
+      row = r.order;
+    }
+    return json({ ok: true, code: row.code, year: row.year });
   }
   if (b !== 'redeem' && b !== 'signin') return json({ error: 'not-found' }, 404);
   const code = tidyCode(body?.code), device = String(body?.device || '');
@@ -379,7 +399,7 @@ async function admin(request, env, url, b) {
     const source = ['selar', 'nestuge', 'gift', 'manual'].includes(body.source) ? body.source : 'selar';
     const r = await issue(env, url, { source, ref: String(body.ref || '').trim() || null, email: body.email, name: body.name, amount: body.amount, year: Number(body.year) || undefined, send: body.send !== false });
     if (r.error) return json({ error: r.error }, 400);
-    return json({ order: view(r.order), emailed: r.emailed, mail_error: r.error || r.order.mail_error || null });
+    return json({ order: view(r.order), emailed: r.emailed, mail_error: r.mailError || r.order.mail_error || null });
   }
   if (request.method === 'POST' && b === 'resend') {
     const row = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(String(body.id || '')).first();
@@ -389,7 +409,7 @@ async function admin(request, env, url, b) {
     return json(m, m.emailed ? 200 : 502);
   }
   if (request.method === 'POST' && b === 'test-mail') {
-    const to = cleanEmail(body.to || env.GMAIL_USER);
+    const to = cleanEmail(body.to || env.GMAIL_USER || HELP);
     try { await sendMail(env, { to, subject: 'Intentional ME: test email', text: 'Code emails from Intentional ME are working.', html: '<p>Code emails from <b>Intentional ME</b> are working.</p>' }); return json({ ok: true, to }); }
     catch (e) { return json({ error: String(e?.message || e).slice(0, 200) }, 502); }
   }

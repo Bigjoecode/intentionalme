@@ -61,8 +61,8 @@ td .code { font-size: 14px; }
     </section>
 
     <section class="card">
-      <h2>Send a code for a Selar sale</h2>
-      <p class="sm">When Selar emails you about a new sale, copy the buyer’s email and the order reference here. The buyer gets their code by email straight away. Entering the same reference twice never makes a second code.</p>
+      <h2>Send a code by hand</h2>
+      <p class="sm">Selar buyers get their code by themselves, on screen, from the payment link. Use this only to help someone, for example a buyer who lost their link, or a gift. Entering the same reference twice never makes a second code. Emails need a verified sending domain in Resend; until then, copy the code and send it yourself.</p>
       <form id="issuef">
         <div class="grid">
           <label>Buyer’s email<input name="email" type="email" autocomplete="off" required></label>
@@ -79,12 +79,13 @@ td .code { font-size: 14px; }
     <section class="card">
       <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Sales</h2><span class="sm" id="counts"></span></div>
       <div class="row"><input id="q" placeholder="Search by email, code or reference" style="flex:1;min-width:200px"><button id="refresh">Refresh</button></div>
+      <p class="sm">“Payment link” codes should roughly match your Selar sales. If there are many more, the link has been shared: ask for a new one and update it on Selar.</p>
       <div class="tablewrap"><table><thead><tr><th>Buyer</th><th>Code</th><th>Sold</th><th>Email</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
     </section>
 
     <section class="card">
       <h2>Check code emails</h2>
-      <form id="testf"><div class="grid"><label>Send a test email to<input name="to" type="email" placeholder="hello.intentionalme@gmail.com"></label></div>
+      <form id="testf"><div class="grid"><label>Send a test email to<input name="to" type="email" placeholder="the email you signed up to Resend with"></label></div>
       <div class="row"><button>Send a test</button><button type="button" id="logout">Sign out of this page</button></div><p class="msg" id="testmsg" role="status"></p></form>
     </section>
   </div>

@@ -88,7 +88,11 @@ are for the next year; the same codes renew the planner each later year (see bel
 - **Nestuge (automatic):** in Settings → Developer, add a webhook to `https://intentionalme.pages.dev/api/pay/nestuge` for
   `transaction.succeeded`. Set its secret as `NESTUGE_WEBHOOK_SECRET`, and the product's resource ID as `NESTUGE_PRODUCT`
   (without it, any Nestuge sale of ₦5,000 or more gets a code). Each payment gets one code, emailed straight away.
-- **Selar (from the seller page):** Selar's Starter plan has no webhooks. When Selar emails you about a sale, open
+- **Selar (payment link):** set the product's "Redirect after payment" to `https://intentionalme.pages.dev/#paid=<CLAIM_TOKEN>`, and
+  put the same link in the PDF buyers receive. Opening it makes that device's own code on screen, signs in with it and starts
+  setup. One code per device; each connection can make 3 a day. If the link leaks (far more "Payment link" codes than Selar
+  sales on the seller page), set a new `CLAIM_TOKEN` and update Selar and the PDF.
+- **Selar (by hand, as a backup):** Selar's Starter plan has no webhooks. When Selar emails you about a sale, open
   `/admin.html`, enter the buyer's email and the order number, and the code is made and emailed. The same order number never
   makes a second code. The page also lists every sale, and can resend or copy a code.
 - **After payment** both products redirect to `https://intentionalme.pages.dev/#welcome`, which says the code is on its way and
@@ -99,12 +103,14 @@ Secrets (Cloudflare Pages → Settings → Variables and secrets, as encrypted v
 
 | Name | What it is |
 | --- | --- |
-| `GMAIL_USER` | `hello.intentionalme@gmail.com`: code emails are sent from it |
-| `GMAIL_APP_PASSWORD` | a Google app password for that account (needs 2-Step Verification) |
+| `RESEND_API_KEY` | sends code emails through Resend (a send-only key is enough) |
+| `MAIL_FROM` | who emails come from, e.g. `Intentional ME <codes@yourdomain.com>`. Resend only emails buyers once that domain is verified at resend.com/domains; until then it can only email the Resend account's own address |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | optional: send through Gmail instead (or when Resend refuses), using a Google app password |
 | `ADMIN_KEY` | the password for `/admin.html` |
+| `CLAIM_TOKEN` | the secret part of the Selar payment link |
 | `NESTUGE_WEBHOOK_SECRET`, `NESTUGE_PRODUCT` | from Nestuge, as above |
 
-Sales and codes are kept in the `orders` and `access_codes` tables. Gmail sends up to about 500 emails a day.
+Replies to code emails go to hello.intentionalme@gmail.com (`REPLY_TO` changes it). Sales and codes are kept in the `orders` and `access_codes` tables.
 
 ## Renewing after the year
 
