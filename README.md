@@ -90,7 +90,8 @@ are for the next year; the same codes renew the planner each later year (see bel
   (without it, any Nestuge sale of ₦5,000 or more gets a code). Each payment gets one code, emailed straight away.
 - **Selar (payment link):** set the product's "Redirect after payment" to `https://intentionalme.pages.dev/#paid=<CLAIM_TOKEN>`, and
   put the same link in the PDF buyers receive. Opening it makes that device's own code on screen, signs in with it and starts
-  setup. One code per device; each connection can make 3 a day. If the link leaks (far more "Payment link" codes than Selar
+  setup. One code per device; each connection can make 30 a day (mobile networks share addresses). The seller is
+  emailed when someone is blocked, and at every 50 codes in a day. If the link leaks (far more "Payment link" codes than Selar
   sales on the seller page), set a new `CLAIM_TOKEN` and update Selar and the PDF.
 - **Selar (by hand, as a backup):** Selar's Starter plan has no webhooks. When Selar emails you about a sale, open
   `/admin.html`, enter the buyer's email and the order number, and the code is made and emailed. The same order number never

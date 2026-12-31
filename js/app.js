@@ -1301,7 +1301,7 @@ async function claimPaid(token = paidToken) {
   const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }).then(async r => ({ ok: r.ok, ...(await r.json().catch(() => ({}))) }));
   try {
     const c = await post('api/access/claim', { token, device: deviceId() });
-    if (!c.ok) return drawPaid('fail', '', { 'bad-link': 'This payment link isn’t valid any more.', 'too-many': 'This connection has made too many codes today.' }[c.error] || 'Something went wrong on our side.');
+    if (!c.ok) return drawPaid('fail', '', { 'bad-link': 'This payment link isn’t valid any more.', 'too-many': `We couldn’t create your code just now. Please email ${RENEW.help} with your Selar receipt and we’ll send it to you.` }[c.error] || 'Something went wrong on our side.');
     // Sign in with it: a new account for the code, or the account this device is already signed in to.
     const s = await post(Sync.me.user ? 'api/access/redeem' : 'api/access/signin', { code: c.code, device: deviceId() });
     if (!s.ok && s.error !== 'devices') return drawPaid('fail', '', CODE_ERRORS[s.error] || 'Something went wrong on our side.');

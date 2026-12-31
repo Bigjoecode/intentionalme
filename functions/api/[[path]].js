@@ -211,7 +211,16 @@ let ordersReady;
 const prepareOrders = db => ordersReady ||= db.batch(ORDER_TABLES.map(t => db.prepare(t))).catch(e => { ordersReady = null; throw e; });
 const CODE = /^IM(\d\d)-([0-9A-HJKMNP-TV-Z]{5})-([0-9A-HJKMNP-TV-Z]{5})$/; // Crockford letters: no I, L, O or U
 const ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const MAX_DEVICES = 5, HELP = 'hello.intentionalme@gmail.com';
+const MAX_DEVICES = 5, HELP = 'hello.intentionalme@gmail.com', CLAIMS_PER_DAY = 30, HOUR = 36e5;
+// Emails the seller (ALERT_TO, or the help address), at most once per key per period. Resend can always email its own account.
+async function alertOnce(env, db, key, period, subject, text) {
+  try {
+    await db.prepare('CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, at INTEGER NOT NULL)').run();
+    const r = await db.prepare('INSERT INTO alerts (key, at) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET at = ?2 WHERE alerts.at < ?3').bind(key, Date.now(), Date.now() - period).run();
+    if (!r.meta?.changes) return;
+    await sendMail(env, { to: env.ALERT_TO || HELP, subject, text, html: `<pre style="font:14px/1.5 Arial,sans-serif;white-space:pre-wrap">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>` });
+  } catch (e) { console.error('alert failed', e?.message || e); }
+}
 // Lets people type a code loosely: any case, spaces or dashes, and O for 0, I or L for 1.
 const tidyCode = raw => {
   const s = String(raw || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
@@ -275,7 +284,7 @@ async function newSession(db, userId) {
   return cookie(SESSION, token, SESSION_DAYS * 86400);
 }
 
-async function access(request, env, url, b) {
+async function access(request, env, url, b, ctx) {
   if (!env.DB) return json({ error: 'not-set-up' }, 503);
   if (request.method !== 'POST') return json({ error: 'not-found' }, 404);
   if (request.headers.get('origin') !== url.origin) return json({ error: 'bad-origin' }, 403);
@@ -294,7 +303,8 @@ async function access(request, env, url, b) {
   }
   // The private payment link (Selar's "redirect after payment" and the PDF it emails): only buyers see it.
   // Opening it makes this device's own code. The same device always gets the same code; each internet
-  // connection can make 3 a day, so a shared link can't be used to hand out codes in bulk.
+  // connection can make CLAIMS_PER_DAY a day (mobile networks share addresses, so this is generous), so a shared
+  // link can't hand out codes in bulk. The seller is emailed when someone is blocked and at every 50 codes in a day.
   if (b === 'claim') {
     if (!env.CLAIM_TOKEN || !await same(String(body?.token || ''), env.CLAIM_TOKEN)) return json({ error: 'bad-link' }, 403);
     const device = String(body?.device || '');
@@ -304,11 +314,18 @@ async function access(request, env, url, b) {
       const ip = hex(await sha('im-ip:' + (request.headers.get('cf-connecting-ip') || ''))).slice(0, 32);
       await db.prepare('CREATE TABLE IF NOT EXISTS claims (ip TEXT NOT NULL, at INTEGER NOT NULL)').run();
       const { n } = await db.prepare('SELECT COUNT(*) AS n FROM claims WHERE ip = ? AND at > ?').bind(ip, Date.now() - DAY).first();
-      if (n >= 3) return json({ error: 'too-many' }, 429);
+      if (n >= CLAIMS_PER_DAY) {
+        ctx.waitUntil(alertOnce(env, db, 'blocked:' + ip, HOUR, 'Intentional ME: a buyer couldn’t get their code',
+          `Someone opened the payment link but their internet connection had already made ${CLAIMS_PER_DAY} codes today, so no code was made.\n\nIf a buyer emails you with their Selar receipt, make their code on the seller page: ${url.origin}/admin\n\nIf this keeps happening with no matching Selar sales, the payment link may have been shared. Ask for a new one.`));
+        return json({ error: 'too-many' }, 429);
+      }
       await db.prepare('INSERT INTO claims (ip, at) VALUES (?, ?)').bind(ip, Date.now()).run();
       const r = await issue(env, url, { source: 'link', ref: device, email: '', send: false });
       if (r.error) return json({ error: r.error }, 400);
       row = r.order;
+      const today = await db.prepare("SELECT COUNT(*) AS n FROM orders WHERE source = 'link' AND created_at > ?").bind(Date.now() - DAY).first();
+      if (today.n > 0 && today.n % 50 === 0) ctx.waitUntil(alertOnce(env, db, 'busy:' + today.n + ':' + new Date().toISOString().slice(0, 10), DAY, `Intentional ME: ${today.n} codes from the payment link today`,
+        `${today.n} codes have been made from the payment link in the last 24 hours.\n\nCompare this with your Selar sales. If there are many more codes than sales, the link has been shared: ask for a new one and update it on Selar.\n\nSeller page: ${url.origin}/admin`));
     }
     return json({ ok: true, code: row.code, year: row.year });
   }
@@ -417,10 +434,11 @@ async function admin(request, env, url, b) {
 }
 
 /* ---------- routes ---------- */
-async function route({ request, env, params }) {
+async function route(ctx) {
+  const { request, env, params } = ctx;
   const url = new URL(request.url), [a, b] = [].concat(params.path || []), is = (m, x) => request.method === m && a === x;
   if (a === 'push') return push(request, env, url, b);
-  if (a === 'access') return access(request, env, url, b);
+  if (a === 'access') return access(request, env, url, b, ctx);
   if (a === 'pay' && b === 'nestuge') return nestuge(request, env, url);
   if (a === 'admin') return admin(request, env, url, b);
   const ready = !!(env.DB && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
