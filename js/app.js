@@ -133,7 +133,7 @@ const WATER = 8;
 
 /* ---------- state ---------- */
 // Sample data has its own key, so exploring can never overwrite a real planner.
-const KEY = { device: 'intentionalme.device', own: 'intentionalme.planner', sample: 'intentionalme.sample', mode: 'intentionalme.mode', damaged: 'intentionalme.planner.damaged', link: 'intentionalme.link', draft: 'intentionalme.setup', nudge: 'intentionalme.nudge' };
+const KEY = { device: 'intentionalme.device', own: 'intentionalme.planner', sample: 'intentionalme.sample', mode: 'intentionalme.mode', damaged: 'intentionalme.planner.damaged', link: 'intentionalme.link', draft: 'intentionalme.setup', nudge: 'intentionalme.nudge', pass: 'intentionalme.pass' };
 
 function guessCurrency() {
   const z = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
@@ -247,7 +247,7 @@ function clean(raw) {
   s.readLog = [...new Set(s.readLog.filter(isDate))];
   s.remind = ['06:30', '21:00'].map((d, i) => isTime(s.remind[i]) ? s.remind[i] : d);
   s.remindOn = [0, 1].map(i => !Array.isArray(s.remindOn) || s.remindOn[i] !== false);
-  s.paid = [...new Set(s.paid.map(Number).filter(y => Number.isInteger(y) && y > 2027 && y < 2100))]; // years unlocked with a code
+  s.paid = [...new Set(s.paid.map(Number).filter(y => Number.isInteger(y) && y >= 2027 && y < 2100))]; // years unlocked with a code
   s.colours = raw.colours === true; // has chosen colours (setup or the one-time picker)
   if (!isDate(s.lastBackup)) s.lastBackup = '';
   s.bounds = Object.fromEntries(['attention', 'stop', 'distract', 'limits'].map(k => [k, typeof s.bounds[k] === 'string' ? s.bounds[k] : '']));
@@ -1199,6 +1199,95 @@ async function redeem(form) {
   finally { b.disabled = false; }
 }
 
+/* ---------- access codes: getting into the app ---------- */
+// A planner of your own needs an access code, bought on Selar or Nestuge and emailed to the buyer.
+// Planners made before codes existed keep working. Looking around the sample is always free.
+// Signing in with a code also makes an account for it, so the planner saves and follows you to other devices.
+const passYears = () => { try { const p = JSON.parse(localStorage.getItem(KEY.pass)); return Array.isArray(p) ? p.filter(Number.isInteger) : []; } catch { return []; } };
+const addPass = y => { try { localStorage.setItem(KEY.pass, JSON.stringify([...new Set([...passYears(), y])])); } catch { /* private mode */ } };
+const paidYears = () => [...new Set([...passYears(), ...(Sync.me.user?.paid || [])])];
+const entitled = () => paidYears().some(y => y >= EDITION);
+const CODE_ERRORS = {
+  'bad-code': `That doesn’t look like an access code. It looks like IM${String(EDITION).slice(2)}-XXXXX-XXXXX.`,
+  unknown: 'We couldn’t find that code. Check it against your email and try again.',
+  used: `That code is already in use on another account. If it’s yours, email ${RENEW.help}.`,
+  google: 'That code is linked to a Google account. Sign in with Google instead.',
+  linked: 'That code was added to another account. Sign in with the code you used first.',
+  devices: `That code is already signed in on 5 devices. Sign out on one of them, or email ${RENEW.help}.`,
+  'not-set-up': 'Access codes aren’t available right now. Please try again later.',
+};
+let gate = { welcome: false, code: '', msg: '' };
+function drawGate(o = {}) {
+  gate = { ...gate, msg: '', ...o };
+  const yy = String(EDITION).slice(2), w = gate.welcome, google = Sync.me.ready && !Sync.me.user;
+  paint(draft?.theme || 'layers', draft?.look || 'dark');
+  $('#setup').hidden = false; $('#app').inert = true;
+  $('#setup').innerHTML = `<form class="setup gate enter" data-form="gate" novalidate>
+    <div class="brandline"><img src="icons/icon-192.png" alt="" width="44" height="44"><span><b>INTENTIONAL ME</b><small>${EDITION} Edition</small></span></div>
+    ${w ? '<span class="pill-label">Thank you for your purchase</span>' : ''}
+    <h1>${w ? 'Your code is<br><em>on its way</em>.' : `Unlock your<br><em>${EDITION}</em>.`}</h1>
+    <p class="lead">${w ? 'We’ve emailed your access code to the address you paid with. It can take a few minutes, so check Spam or Promotions too.' : `Enter the access code from your email. It looks like <b>IM${yy}-XXXXX-XXXXX</b>.`}</p>
+    ${PHONE && !Push.installed() ? `<div class="gate-tip"><span>${ic('install')}<span><b>Add the app to your home screen first.</b> Then open it from there and sign in with your code.</span></span>${btn('install', 'Show me how')}</div>` : ''}
+    <label class="field"><span>My access code</span><input name="code" value="${esc(gate.code)}" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="IM${yy}-XXXXX-XXXXX"></label>
+    <p class="err" role="alert">${esc(gate.msg)}</p>
+    <div class="between">${btn('gate-back', 'Back')}<button class="btn main">Sign in with my access code</button></div>
+    <div class="gate-more">
+      ${RENEW.selar || RENEW.nestuge ? `<p>Don’t have a code yet? ${[['selar', 'Selar'], ['nestuge', 'Nestuge']].filter(([k]) => RENEW[k]).map(([k, n], i) => `<a class="link" href="${esc(RENEW[k])}" target="_blank" rel="noopener">${i ? `or on ${n}` : `Get it for ${RENEW.price} on ${n}`}</a>`).join(' ')}</p>` : ''}
+      <p>Lost your code? ${link('gate-lost', 'Email it to me again')}</p>
+      ${google ? `<p>Already have a planner with Google? ${link('signin', 'Sign in with Google')}</p>` : ''}
+      <p>${link('sample', 'Just look around first')}</p>
+    </div></form>`;
+  hideToast();
+  $('#setup').scrollTop = 0;
+  if (!PHONE || Push.installed()) $('#setup [name=code]')?.focus();
+}
+async function codeSignIn(form) {
+  const code = form.code.value.trim(), b = form.querySelector('button.main'), say = m => { gate.msg = m; form.querySelector('.err').textContent = m; };
+  gate.code = code;
+  if (!code) return say(`Enter the code from your email. It looks like IM${String(EDITION).slice(2)}-XXXXX-XXXXX.`);
+  b.disabled = true; b.textContent = 'Checking…';
+  try {
+    const path = Sync.me.user ? 'api/access/redeem' : 'api/access/signin';
+    const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, device: deviceId() }), signal: AbortSignal.timeout(15000) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return say(CODE_ERRORS[j.error] || 'Something went wrong. Please try again.');
+    addPass(j.year);
+    if (j.signedIn) {
+      await Sync.start();
+      const saved = read(KEY.own);
+      if (saved) { // this code's account already has a planner: open it
+        localStorage.removeItem(KEY.draft); endSetup();
+        mode = 'own'; S = saved; localStorage.setItem(KEY.mode, 'own');
+        location.hash = 'home'; render();
+        return toast(`Welcome back${S.name ? ', ' + S.name : ''}. Your planner is here.`);
+      }
+    }
+    gate.code = '';
+    step = Math.max(step, 1);
+    drawSetup(true);
+    toast('You’re in. Let’s set up your planner.');
+  } catch { say(navigator.onLine ? 'Couldn’t reach the server. Please try again.' : 'You’re offline. Connect to the internet to sign in with your code.'); }
+  finally { b.disabled = false; b.textContent = 'Sign in with my access code'; }
+}
+function lostSheet(msg = '', ok = false) {
+  openSheet(`<h2 id="dlg-title">Email my code again</h2><p class="sm">Enter the email address you paid with. We’ll send your code to it again.</p>
+    <form data-form="lost" novalidate><label class="field"><span>My email</span><input name="email" type="email" autocomplete="email" required></label>
+    <p class="${ok ? 'sm' : 'err'}" role="alert">${esc(msg)}</p>
+    <div class="ig-btns"><button class="btn main">Send my code</button>${btn('install-x', ok ? 'Done' : 'Cancel', '', 'ghost')}</div>
+    <p class="sm mute">Still stuck? Email <a class="link" href="mailto:${RENEW.help}">${RENEW.help}</a> with your payment receipt.</p></form>`, 'install');
+  dlg.setAttribute('aria-labelledby', 'dlg-title');
+}
+async function lostCode(form) {
+  const email = form.email.value.trim(), b = form.querySelector('button.main');
+  if (!/^\S+@\S+\.\S+$/.test(email)) return lostSheet('Enter the email address you paid with.');
+  b.disabled = true;
+  try {
+    const r = await fetch('api/access/resend', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }), signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new Error();
+    lostSheet(`If ${email} bought a code, it’s on its way. Check Spam or Promotions too. Bought on Selar in the last few hours? Your code may still be on its way.`, true);
+  } catch { lostSheet(navigator.onLine ? 'Couldn’t reach the server. Please try again.' : 'You’re offline. Connect to the internet and try again.'); }
+}
+
 // Choosing colours, once, for planners made before setup asked for them. Closing it in any way counts as chosen.
 function colourSheet(refresh) {
   const body = `<p class="eyebrow">New in your planner</p><h2 id="dlg-title">Choose your colours</h2><p class="sm mute">Tap one to see it on your planner. You can change it any time in My settings.</p>${themes(S.theme)}<p class="field-label">Light or dark</p>${looks(S.look)}<div class="row end">${btn('colours-done', 'Save my colours', '', 'main')}</div>`;
@@ -1646,6 +1735,7 @@ const ACT = {
   water(d) { commit(() => { const t = today(), n = +d.n; S.water[t] = S.water[t] === n ? n - 1 : n; }); },
   'set-next'() {
     grab();
+    if (!step && !entitled()) return drawGate();
     if (step < LAST) { step++; return drawSetup(true); }
     const signIn = Sync.me.ready && !Sync.me.user;
     if (!finishSetup() || !signIn) return; // the planner is stored here before leaving for Google
@@ -1656,6 +1746,9 @@ const ACT = {
   'intro-next'() { introTo(introAt + 1); },
   'intro-go'(d) { introTo(+d.n); },
   'intro-skip'() { introTo(SLIDES.length - 1); },
+  'code-signin'() { drawGate({ welcome: false }); },
+  'gate-back'() { step = 0; drawIntro(true); },
+  'gate-lost'() { lostSheet(); },
   'set-chip'(d) { const l = draft[d.k]; draft[d.k] = l.includes(d.v) ? l.filter(x => x !== d.v) : [...l, d.v]; drawSetup(); document.querySelector(`#setup [data-v="${CSS.escape(d.v)}"]`)?.focus(); },
   'set-own'(d) { const v = $('#own').value.trim(); if (v && !draft[d.k].includes(v)) draft[d.k].push(v); drawSetup(); $('#own').focus(); },
 };
@@ -1780,6 +1873,7 @@ function grab() {
 }
 function drawSetup(move) {
   if (!step) return drawIntro();
+  if (!entitled()) return drawGate();
   const y = draft.year;
   const input = (at, l, ph, v) => `<label class="field"><span>${l}</span><input ${at} maxlength="120" placeholder="${ph}" value="${esc(v)}"></label>`;
   const chips = (k, all) => `<div class="filters">${[...new Set([...all, ...draft[k]])].map(v => `<button type="button" class="chip" data-act="set-chip" data-k="${k}" data-v="${esc(v)}" aria-pressed="${draft[k].includes(v)}">${esc(v)}</button>`).join('')}</div>
@@ -1829,7 +1923,7 @@ function drawIntro(back) {
     <div class="intro-foot">
       <div class="dots">${SLIDES.map((_, i) => `<button type="button" class="dot" data-act="intro-go" data-n="${i}" aria-label="Go to screen ${i + 1}"></button>`).join('')}</div>
       <div class="intro-next">${btn('intro-next', 'Next', 'arrow', 'main')}</div>
-      <div class="intro-go"><button class="btn main">Let’s make ${y} count!</button>${btn('sample', 'Just look around first', '', 'ghost')}${offer ? `<p class="sm">Already have a planner? ${link('signin', 'Sign in with Google')}</p>` : ''}</div>
+      <div class="intro-go"><button class="btn main">Let’s make ${y} count!</button>${btn('sample', 'Just look around first', '', 'ghost')}<p class="sm">Have an access code? ${link('code-signin', 'Sign in with my access code')}${offer ? ` · ${link('signin', 'Sign in with Google')}` : ''}</p></div>
     </div></form>`;
   const el = $('#slides');
   if (back) el.scrollLeft = el.scrollWidth;
@@ -1857,6 +1951,7 @@ function finishSetup() {
   const { goalText, ...s } = draft, old = [mode, S];
   s.habits = s.habits.map(name => ({ id: uid(), name }));
   s.colours = true;
+  s.paid = [...new Set([...s.paid, ...paidYears()])];
   s.goals = goalText.filter(Boolean).map(title => ({ id: uid(), title, area: '', by: `${s.year}-12-31`, target: 0, unit: '', now: 0, why: '', steps: [] }));
   mode = 'own'; S = s;
   if (!save()) { [mode, S] = old; return false; }
@@ -1936,8 +2031,11 @@ document.addEventListener('submit', e => {
   const f = e.target, { form: k, q, k: list, kind } = f.dataset;
   if (!k) return;
   e.preventDefault();
+  if (k === 'setup' && !draft) return; // a second tap after setup finished
   if (k === 'setup') return $('#own')?.value.trim() ? ACT['set-own']({ k: $('#setup [data-act="set-own"]').dataset.k }) : ACT['set-next']();
   if (k === 'redeem') return redeem(f);
+  if (k === 'gate') return codeSignIn(f);
+  if (k === 'lost') return lostCode(f);
   if (k === 'close') return toast('Day closed. Rest well.');
   const v = f.elements.v.value.trim();
   if (!v) return;
@@ -2002,21 +2100,29 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { 
   const own = read(KEY.own), stored = localStorage.getItem(KEY.own);
   if (!own && stored) try { localStorage.setItem(KEY.damaged, stored); } catch { /* no room for a copy */ }
   if (own) localStorage.removeItem(KEY.draft);
+  // Arriving from a payment (#welcome) or from the code email (#code=IM27-...).
+  const arrival = (() => {
+    const h = location.hash, m = h.match(/^#code=([A-Za-z0-9%-]{10,40})$/);
+    if (!m && h !== '#welcome') return null;
+    history.replaceState(null, '', location.pathname + location.search + '#home');
+    return { welcome: h === '#welcome', code: m ? decodeURIComponent(m[1]) : '' };
+  })();
+  const toGate = () => { if (!read(KEY.own)) { startSetup(); drawGate(arrival); } };
   const back = new URLSearchParams(location.search).get('signin');
   if (back) history.replaceState(null, '', location.pathname + location.hash);
   const greet = () => {
     if (back === 'failed') toast('Sign-in didn’t finish. Please try again.');
     else if (back === 'ok' && Sync.me.user && Sync.me.state === 'idle') toast('You’re signed in. Your planner now saves to your account.');
   };
-  if (localStorage.getItem(KEY.mode) === 'sample') { mode = 'sample'; S = read(KEY.sample) || sample(); render(); Sync.start().then(() => { if (!dlg.open) render(); }); }
-  else if (own) { S = own; render(); Sync.start().then(() => { if (!dlg.open && !document.activeElement?.matches('main input, main textarea, main select')) render(); greet(); }); }
+  if (localStorage.getItem(KEY.mode) === 'sample' && !(arrival && !own)) { mode = 'sample'; S = read(KEY.sample) || sample(); render(); Sync.start().then(() => { if (!dlg.open) render(); }); }
+  else if (own) { S = own; render(); if (arrival) setTimeout(() => { if (access().state !== 'open') { renewSheet(); const i = dlg.querySelector('[name=code]'); if (i) i.value = arrival.code; } else toast('Your planner is already on this device. You’re all set.'); }, 2600); Sync.start().then(() => { if (!dlg.open && !document.activeElement?.matches('main input, main textarea, main select')) render(); greet(); }); }
   else {
     // Nothing on this device: look for a planner in the account before offering setup.
     mode = 'sample'; S = sample(); render();
     $('#setup').hidden = false; $('#app').inert = true;
     Sync.start().then(() => {
       const saved = read(KEY.own);
-      if (saved) { localStorage.removeItem(KEY.draft); endSetup(); mode = 'own'; S = saved; localStorage.setItem(KEY.mode, 'own'); render(); } else startSetup();
+      if (saved) { localStorage.removeItem(KEY.draft); endSetup(); mode = 'own'; S = saved; localStorage.setItem(KEY.mode, 'own'); render(); } else if (arrival) toGate(); else startSetup();
       greet();
     });
   }

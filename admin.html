@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#060606">
+<title>Sales and codes · Intentional ME</title>
+<link rel="icon" href="icons/icon-192.png">
+<style>
+@font-face { font-family: Onest; src: url(fonts/onest.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+:root { color-scheme: dark; --bg: #060606; --card: #111113; --line: #26262b; --text: #f2f1ec; --mute: #9c9ca6; --accent: #e8c46a; --ok: #6fd3a0; --bad: #ff8a80; }
+* { box-sizing: border-box; }
+body { margin: 0; background: radial-gradient(1200px 500px at 20% -10%, #1d2a2a 0, transparent 60%), var(--bg); color: var(--text); font: 15px/1.5 Onest, system-ui, sans-serif; padding: max(20px, env(safe-area-inset-top)) 16px 60px; }
+main { max-width: 980px; margin: 0 auto; }
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+header img { width: 40px; height: 40px; border-radius: 10px; }
+header b { display: block; letter-spacing: .14em; font-size: 12px; color: var(--accent); }
+h1 { font-size: 24px; margin: 0; letter-spacing: -.02em; }
+h2 { font-size: 17px; margin: 0 0 12px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; margin-bottom: 16px; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+label { display: grid; gap: 6px; font-size: 13px; color: var(--mute); }
+input, select { width: 100%; background: #0a0a0b; color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; font: inherit; }
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; font-weight: 600; border-radius: 999px; border: 1px solid var(--line); background: #1a1a1e; color: var(--text); padding: 10px 18px; cursor: pointer; }
+button.main { background: var(--accent); color: #141008; border-color: transparent; }
+button:disabled { opacity: .5; cursor: default; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.sm { font-size: 13px; color: var(--mute); }
+.msg { margin-top: 12px; min-height: 1.5em; }
+.msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); }
+.code { font: 700 18px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .06em; color: var(--accent); }
+.pills { display: flex; gap: 8px; flex-wrap: wrap; }
+.pill { border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+.pill.ok { color: var(--ok); } .pill.bad { color: var(--bad); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--mute); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+td .code { font-size: 14px; }
+.tablewrap { overflow-x: auto; }
+@media (max-width: 640px) { thead { display: none; } tr { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid var(--line); padding: 8px 0; } td { border: 0; padding: 4px 8px; } }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="icons/icon-192.png" alt=""><div><b>INTENTIONAL ME</b><h1>Sales and codes</h1></div></header>
+
+  <section class="card" id="login">
+    <h2>Sign in</h2>
+    <form id="loginf"><label>Seller key<input name="key" type="password" autocomplete="current-password" required></label>
+    <div class="row"><button class="main">Open</button></div><p class="msg" id="loginmsg" role="alert"></p></form>
+  </section>
+
+  <div id="app" hidden>
+    <section class="card">
+      <div class="pills" id="status"></div>
+    </section>
+
+    <section class="card">
+      <h2>Send a code for a Selar sale</h2>
+      <p class="sm">When Selar emails you about a new sale, copy the buyer’s email and the order reference here. The buyer gets their code by email straight away. Entering the same reference twice never makes a second code.</p>
+      <form id="issuef">
+        <div class="grid">
+          <label>Buyer’s email<input name="email" type="email" autocomplete="off" required></label>
+          <label>Buyer’s name (optional)<input name="name" autocomplete="off"></label>
+          <label>Order reference (from Selar)<input name="ref" autocomplete="off" placeholder="e.g. the order number"></label>
+          <label>Sold on<select name="source"><option value="selar">Selar</option><option value="nestuge">Nestuge</option><option value="gift">Gift (free)</option><option value="manual">Other</option></select></label>
+          <label>Year<select name="year"><option value="">This edition</option><option>2027</option><option>2028</option><option>2029</option></select></label>
+        </div>
+        <div class="row"><button class="main">Make and email the code</button></div>
+        <div class="msg" id="issuemsg" role="status"></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Sales</h2><span class="sm" id="counts"></span></div>
+      <div class="row"><input id="q" placeholder="Search by email, code or reference" style="flex:1;min-width:200px"><button id="refresh">Refresh</button></div>
+      <div class="tablewrap"><table><thead><tr><th>Buyer</th><th>Code</th><th>Sold</th><th>Email</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+    </section>
+
+    <section class="card">
+      <h2>Check code emails</h2>
+      <form id="testf"><div class="grid"><label>Send a test email to<input name="to" type="email" placeholder="hello.intentionalme@gmail.com"></label></div>
+      <div class="row"><button>Send a test</button><button type="button" id="logout">Sign out of this page</button></div><p class="msg" id="testmsg" role="status"></p></form>
+    </section>
+  </div>
+</main>
+<script src="js/admin.js"></script>
+</body>
+</html>

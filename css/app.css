@@ -593,6 +593,16 @@ dialog.pal .sheet-in{padding:0;gap:0}
 .brandline b{font-weight:600;letter-spacing:.14em;font-size:.82rem;display:block}
 .brandline small{display:block;font:500 .7rem var(--mono);color:var(--mute);text-transform:uppercase}
 .welcome-line{font-size:1.05rem}
+.gate .pill-label{justify-self:start}
+.setup.gate:not(.intro)>.between{position:static;margin:4px 0 0;padding:0;background:none}
+.gate .err:empty{display:none}
+.gate .field input{font-size:1.15rem;letter-spacing:.06em;text-transform:uppercase}
+.gate .field input::placeholder{letter-spacing:.04em}
+.gate-tip{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--line);border-radius:18px;background:color-mix(in srgb,var(--accent) 9%,transparent);font-size:.92rem}
+.gate-tip>span{display:flex;gap:10px;align-items:flex-start;flex:1 1 220px}
+.gate-tip svg{flex:none;color:var(--accent);margin-top:2px}
+.gate-more{display:grid;gap:10px;padding-top:6px;border-top:1px solid var(--line);font-size:.92rem;color:var(--mute)}
+.gate-more p{margin:0}
 .xp-list{list-style:none;padding:0;display:grid;gap:8px}
 .xp-list li{margin:0;display:flex;gap:14px;align-items:center;padding:13px 16px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line);position:relative;overflow:hidden}
 .xp-list li::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--x)}

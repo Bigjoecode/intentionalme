@@ -1,7 +1,7 @@
 // Makes a batch of one-time access codes for a year, to sell on Selar or Nestuge.
 //   node scripts/make-codes.mjs 200 2028
 // Writes, in codes/ (kept out of git):
-//   codes-2028-<batch>.txt  one code per line: upload these to Selar/Nestuge, one per buyer
+//   codes-2028-<batch>.txt  one code per line, to give out yourself (sales get codes by email automatically)
 //   codes-2028-<batch>.sql  the codes' hashes: load them into the database (command printed below)
 // Only hashes reach the database, so the .txt file is the only copy of the codes. Keep it safe.
 import { webcrypto as crypto } from 'node:crypto';
@@ -9,8 +9,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 
 const [count = '100', year = String(new Date().getFullYear() + 1)] = process.argv.slice(2);
 const n = Number(count), y = Number(year);
-if (!Number.isInteger(n) || n < 1 || n > 5000 || !Number.isInteger(y) || y < 2028 || y > 2099) {
-  console.error('Usage: node scripts/make-codes.mjs <how many, 1-5000> <year, e.g. 2028>');
+if (!Number.isInteger(n) || n < 1 || n > 5000 || !Number.isInteger(y) || y < 2027 || y > 2099) {
+  console.error('Usage: node scripts/make-codes.mjs <how many, 1-5000> <year, e.g. 2027>');
   process.exit(1);
 }
 
